@@ -25,7 +25,7 @@ type wsConn struct {
 
 	queue    chan frame    // 读泵 → 派发泵；满了就断开（之后从提交的 s 恢复），不随意推进游标
 	hello    chan struct{} // 第一个 Hello 到了时关闭
-	authDone chan struct{} // 鉴权（Identify / Resume）写完（成功或失败）时关闭：在这之前读泵停在第一个 Hello 之后
+	authDone chan struct{} // 鉴权（Identify / Resume）写成功时关闭：在这之前读泵停在第一个 Hello 之后；写失败时不关（连接以 done 结束）
 	online   chan struct{} // READY / RESUMED 处理完时关闭
 	progress chan struct{} // 恢复补发的 s 往前走了
 	done     chan struct{} // 该结束了
@@ -118,15 +118,17 @@ func (c *wsConn) drive(ctx context.Context) {
 	// 都没收到）时对端提前发的 READY / RESUMED 留在连接里，写失败时连接就此结束、它们永远不会被处理，不会因此上线、
 	// 公布恢复点。之所以不在读泵里按“收到时写返回了没有”判断：写其实已经交给系统、只是这边的协程还没走到置位那一行时，
 	// 正常的 READY 也可能先被读到，机器一忙就会被误判成协议错误。
+	//
+	// 写失败时先记下结束、不关 authDone：读泵只能从 done 醒来，一帧都不再读。要是先放开读泵（关 authDone）再记结束，
+	// 读泵会在这中间读到对端提前发的 READY，派发泵抢先以“鉴权之前收到了 READY”结束这条连接——那是协议错误，同一个
+	// 协议错误连续几次就判终态停下，而写失败本该按断网重连。
 	err := c.write(ctx, payload)
-	if err == nil {
-		c.authSent.Store(true)
-	}
-	close(c.authDone)
 	if err != nil {
 		c.finish(connEnd{kind: endNetwork, reason: "发送鉴权失败"})
 		return
 	}
+	c.authSent.Store(true)
+	close(c.authDone)
 	authAt := time.Now()
 	if r := c.p.resume; r != nil {
 		s.trace(Trace{Conn: c.p.gen, Kind: TraceResume, Op: opResume, Seq: r.Seq, HasSeq: true})
@@ -255,7 +257,7 @@ func (c *wsConn) readLoop(ctx context.Context) {
 			}
 			if !helloSeen {
 				helloSeen = true
-				// 等鉴权写完再读下一帧（见 drive）：之后读到的都在鉴权写成功之后
+				// 等鉴权写成功再读下一帧（见 drive）：之后读到的都在鉴权写成功之后。写失败时 authDone 不关，只会从 done 醒来。
 				select {
 				case <-c.authDone:
 				case <-c.done:
