@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# 每日备份的钩子：骨架，要按定下的做法改完才能用。
+#
+# 装法（手册 10.4）：
+#   sudo install -m 700 -o root -g root /opt/arris/current/deploy/vm/backup-hook.example /etc/arris/backup-hook
+#   sudoedit /etc/arris/backup-hook               # 按下面的说明改
+#   在 /etc/arris/backup.env 里加一行 HOOK=/etc/arris/backup-hook
+#   sudo systemctl start arris-backup.service && sudo journalctl -u arris-backup -n 30 --no-pager   # 试一次
+# 钩子本身和它的每一级上级目录都要归 root、别人不可写，否则 arris-backup.sh 不运行它。
+#
+# 参数：$1 是这次备份的副本，在 root 私有的临时目录里（arris-backup.service 的 PrivateTmp 之内）；钩子结束后整个目录被删掉。
+#       $2 是它的 SHA-256：arris-backup.sh 已经核对过，这份副本和通过 db-check 的那份是同一份字节。
+#       同一个目录里还有 "$1.sha256"（sha256sum -c 的格式），可以和加密文件一起上传，取回时核对。
+# 中间文件（加密的输出）写在同一个目录里（"$(dirname "$1")"），不要写到 /var/lib/arris 下：那里归服务用户 arris。
+# 以 root 运行。退出码不是 0 时，这次备份任务记为失败，健康检查会报警；本地备份不受影响。
+#
+# 要做两件事，具体用什么工具、传到哪里由负责人定：
+#   1. 加密：虚拟机上只放"公钥"，私钥离线保管。这样虚拟机被攻破，历史备份也解不开。
+#   2. 传到异地：用只能"写入"、不能删除和覆盖的凭据，存储那边开版本保留。这样虚拟机被攻破，历史备份也删不掉。
+#      不要传到中转服务器上。上传成功不等于能恢复：第 15 节的演练要用异地取回的文件做。
+#
+# 绝对不要把 /etc/arris/arris.env（里面有服务器密钥）一起传出去：密钥和数据库备份必须分开保管，
+# 拿到两样的人就能解开所有人的双因素身份认证密钥和网易账号凭据。
+set -euo pipefail
+src=$1
+sum=$2
+work=$(dirname "$src")
+
+# 交付前再核对一次：读到的就是 arris-backup.sh 核对过的那份。
+[ "$(sha256sum <"$src" | cut -d' ' -f1)" = "$sum" ] || { echo "副本的摘要不对，不上传。" >&2; exit 1; }
+
+# ---- 1. 加密（示例：age，apt install age；公钥由负责人生成后填进来）----
+# enc=$work/$(basename "$src").age
+# age -r 'age1……负责人的公钥……' -o "$enc" "$src"
+
+# ---- 2. 上传（换成定下的上传命令；目的地、凭据都由负责人定）----
+# 上传命令 "$enc" 目的地/"$(basename "$enc")"
+# 上传命令 "$src.sha256" 目的地/"$(basename "$src").sha256"
+
+echo "备份钩子还没有改好：编辑 /etc/arris/backup-hook（见文件开头的说明）。$work" >&2
+exit 1

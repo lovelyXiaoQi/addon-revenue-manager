@@ -1,0 +1,135 @@
+/* 元素默认样式：浏览器自带、但也要跟着设计走的部分（选中、焦点、滚动条、光标）。 */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--ink);
+    scrollbar-color: var(--line2) transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--brand);
+    color: var(--brandink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line2) transparent;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--acc);
+  }
+
+  ::placeholder {
+    color: var(--ink3);
+    opacity: 1;
+  }
+
+  /*
+   * 浏览器自动填充（密码管理器填的用户名、密码）默认铺一层浅黄或浅蓝，深色主题下很刺眼，
+   * 底色又不能直接改（浏览器的样式带 !important），只能用内阴影盖住，文字色另设。
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--ink);
+    box-shadow: 0 0 0 1000px var(--surf) inset;
+    caret-color: var(--acc);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  /* 原生日期控件的日历图标跟随文字颜色 */
+  ::-webkit-calendar-picker-indicator {
+    opacity: 0.7;
+    cursor: pointer;
+  }
+
+  /* 切换深浅色的那一帧不要过渡，否则所有带 transition-colors 的元素一起慢慢变色（app/theme-provider.tsx） */
+  :root[data-theme-switching] *,
+  :root[data-theme-switching] ::before,
+  :root[data-theme-switching] ::after {
+    transition: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/*
+ * 触屏上命中区至少 44（全站界面规范第 2 节）：样子不变，透明的 ::after 往外扩。管这几种：
+ * - .touch-target（components/ui/touch.ts：Button、切换组、搜索框的清除……）；
+ * - 页面里手写的 <button>（自己用 ::after 做别的事的、类名里有 after: 的不动）；
+ * - 表格里的链接（行首的名称）、下拉框的触发框。
+ * 上下扩到 44；左右扩到 44，但紧挨着另一个可点目标的那一侧不往外扩（命中区不重叠，免得点错）。
+ * 放在 base 层、:where 不加权重：写了 absolute 之类定位的照它的。
+ */
+@layer base {
+  @media (pointer: coarse) {
+    :where(.touch-target, button:not([data-slot]):not([class*='after:']), td a, th a, [data-slot='select-trigger']) {
+      position: relative;
+    }
+    :where(.touch-target, button:not([data-slot]):not([class*='after:']), td a, th a, [data-slot='select-trigger'])::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      height: max(100%, 44px);
+      left: min(0px, calc((100% - 44px) / 2));
+      right: min(0px, calc((100% - 44px) / 2));
+      transform: translateY(-50%);
+    }
+    :where(.touch-target, button:not([data-slot]):not([class*='after:']), td a, th a, [data-slot='select-trigger']):has(
+        + :where(.touch-target, button:not([data-slot]):not([class*='after:']), [data-slot='select-trigger'])
+      )::after {
+      right: 0;
+    }
+    :where(.touch-target, button:not([data-slot]):not([class*='after:']), [data-slot='select-trigger'])
+      + :where(.touch-target, button:not([data-slot]):not([class*='after:']), td a, th a, [data-slot='select-trigger'])::after {
+      left: 0;
+    }
+  }
+}

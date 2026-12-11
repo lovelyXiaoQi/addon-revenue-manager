@@ -1,0 +1,21 @@
+# 虚拟机的 WireGuard 配置样例：/etc/wireguard/wg0.conf，权限 600。
+# 一般不用手抄：deploy/vm/setup-wireguard.sh 会按这个格式生成（私钥直接从 /etc/wireguard/wg0.key 填进去）。
+# 地址都是示例：203.0.113.10 换成中转的公网 IP；10.8.0.1 / 10.8.0.2 是隧道里中转 / 虚拟机的地址。
+
+[Interface]
+# 本机在隧道里的地址
+Address = 10.8.0.2/32
+# 本机私钥：wg genkey 生成，只在这台机器上，不要发给任何人
+PrivateKey = <虚拟机私钥>
+# 宽带是 PPPoE 时，比默认的 1420 小一些更稳，免得大页面传到一半卡住
+MTU = 1380
+
+[Peer]
+# 中转服务器的公钥（中转上 install-relay.sh 运行完会打印）
+PublicKey = <中转公钥>
+# 写 IP，不写域名：wg-quick 只在启动时解析一次域名
+Endpoint = 203.0.113.10:51820
+# 只有中转本身走隧道；网易等其它流量照常走本机所在网络的宽带
+AllowedIPs = 10.8.0.1/32
+# 本机在 NAT 后面：每 25 秒保活一次，宽带重拨换了地址，中转也会跟着更新
+PersistentKeepalive = 25

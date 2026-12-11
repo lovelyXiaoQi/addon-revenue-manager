@@ -1,0 +1,30 @@
+# 本机的参考资料、笔记、工具链和设计工具的工作目录，不入库
+/.refs/
+/.plans/
+/.tools/
+/.impeccable/
+/.claude/settings.local.json
+
+# 运行数据与密钥
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.db.bak-*
+.env
+secret.key
+
+# 构建产物
+/bin/
+/release/
+/web/node_modules/
+/web/dist/
+*.exe
+*.test
+*.out
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

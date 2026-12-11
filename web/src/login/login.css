@@ -1,0 +1,20 @@
+/*
+ * 登录页的样式单独构建：只扫描登录页自己的文件和它用到的基础控件，
+ * 未登录时能下载到的样式里不含应用页面用到的任何类。登录页用了新的基础控件，要加进这里。
+ */
+@import 'tailwindcss' source(none);
+@import '@fontsource-variable/inter';
+
+@source './';
+@source '../components/ui/button.tsx';
+@source '../components/ui/input.tsx';
+@source '../components/ui/label.tsx';
+@source '../components/ui/password-input.tsx';
+@source '../components/ui/code-input.tsx';
+
+/* 登录前不知道是谁，深浅色跟随系统。 */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@import '../styles/tokens.css';
+@import '../styles/theme.css';
+@import '../styles/base.css';

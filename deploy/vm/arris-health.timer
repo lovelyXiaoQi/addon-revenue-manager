@@ -1,0 +1,10 @@
+[Unit]
+Description=每 5 分钟做一次 Arris 组件管理平台的健康检查
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,118 @@
+/*
+ * 把设计令牌接到 Tailwind 上：颜色只保留令牌（bg-surf、text-ink2、border-line…），
+ * 去掉 Tailwind 自带的调色板，避免页面里混进令牌以外的颜色。
+ * 字号用 2xs…2xl 这套名字（cn 合并类名时按名字识别字号，自造的 text-13 会被当成颜色）。
+ */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --font-sans:
+    'Inter Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    system-ui, sans-serif;
+  /* 只用于恢复码、密钥这类需要逐字核对的字符串 */
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+
+  /* 字号：14px 正文，13px 表格，12px 说明，11px 坐标轴 */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.3125rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: 1.75rem;
+
+  /* 圆角：标签 4px，控件 5px，面板 6px */
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+
+  /* 900px 以下侧栏收进抽屉；1100px 以上组件页左右并排 */
+  --breakpoint-shell: 56.25rem;
+  --breakpoint-split: 68.75rem;
+
+  --shadow-*: initial;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-surf: var(--surf);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-ink: var(--ink);
+  --color-ink2: var(--ink2);
+  --color-ink3: var(--ink3);
+  --color-brand: var(--brand);
+  --color-brandhov: var(--brandhov);
+  --color-brandink: var(--brandink);
+  --color-sel: var(--sel);
+  --color-acc: var(--acc);
+  --color-mark: var(--mark);
+  --color-track: var(--track);
+  --color-hover: var(--hover);
+  --color-ok: var(--ok);
+  --color-okbg: var(--okbg);
+  --color-warn: var(--warn);
+  --color-warnbg: var(--warnbg);
+  --color-bad: var(--bad);
+  --color-badbg: var(--badbg);
+  --color-scrim: var(--scrim);
+  --shadow-overlay: var(--overlay-shadow);
+
+  /* shadcn 的语义变量，供以后用 shadcn CLI 加进来的组件直接对上令牌 */
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surf);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surf);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--brandink);
+  --color-secondary: var(--track);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--track);
+  --color-muted-foreground: var(--ink3);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--bad);
+  --color-border: var(--line);
+  --color-input: var(--line2);
+  --color-ring: var(--acc);
+}
+
+/* 链接：强调色，悬停出下划线 */
+@utility text-link {
+  color: var(--acc);
+  text-decoration-line: none;
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  &:hover {
+    text-decoration-line: underline;
+  }
+  /* 触屏上命中区至少 44（样子不变，透明的 ::after 往外扩；见 components/ui/touch.ts） */
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 44px;
+      min-height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}

@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+/* 应用里深浅色由 <html class="dark"> 决定（public/theme.js 首帧前设置，src/lib/theme.tsx 之后接管）。 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@import './styles/tokens.css';
+@import './styles/theme.css';
+@import './styles/base.css';

@@ -1,0 +1,275 @@
+name: 出包
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 提交号（40 位）或标签，空着用所选分支的最新提交。只建草稿
+        type: string
+        required: false
+
+# 同一个标签同时只跑一次、不中途取消：免得建出两个同名的发布
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.ref || github.ref_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # 只用 setup-go 按 go.mod 装的那一版，不让 go 命令自己换工具链
+  GOTOOLCHAIN: local
+
+jobs:
+  guard:
+    name: 标签在 main 上
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # 发布出去虚拟机就会装：没合并进 main 的东西不能从别的分支打个标签就发出去
+      - name: 标签指向的提交在 main 的历史里
+        run: |
+          commit=$(git rev-parse 'HEAD^{commit}')
+          if ! tagged=$(git rev-parse -q --verify "refs/tags/$GITHUB_REF_NAME^{commit}"); then
+            echo "::error::标签 $GITHUB_REF_NAME 已经不在了"
+            exit 1
+          fi
+          if [ "$tagged" != "$commit" ]; then
+            echo "::error::标签 $GITHUB_REF_NAME 现在指向 $tagged，不是触发时的 $commit（标签被移动过）"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "::error::标签 $GITHUB_REF_NAME 指向的提交 $commit 不在 main 的历史里：先合并进 main，再在 main 上的提交打标签"
+            exit 1
+          fi
+
+  ci:
+    name: 检查
+    needs: guard
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: 出包
+    needs: [guard, ci]
+    # 推标签时守门和全部检查（含链路测试）都要通过；手动触发时这两步跳过
+    if: ${{ !cancelled() && (github.event_name != 'push' || (needs.guard.result == 'success' && needs.ci.result == 'success')) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    # 构建会跑 npm 依赖的安装脚本：这里只给读权限，写权限只给最后建发布的任务
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.pkg.outputs.artifact }}
+      tarball: ${{ steps.pkg.outputs.tarball }}
+      local_win: ${{ steps.pkg.outputs.local_win }}
+      local_mac: ${{ steps.pkg.outputs.local_mac }}
+      version: ${{ steps.pkg.outputs.version }}
+      commit: ${{ steps.pkg.outputs.commit }}
+      sha256: ${{ steps.pkg.outputs.sha256 }}
+      release_tag: ${{ steps.pkg.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          # release.sh 按提交上的标签定版本号：要全部历史和标签
+          fetch-depth: 0
+          persist-credentials: false
+      # 出包不用缓存，每次从头构建
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: 模块代理用 Go 的默认值
+        # scripts/env.sh 在没设代理时会换成国内镜像
+        run: |
+          echo "GOPROXY=$(go env GOPROXY)" >>"$GITHUB_ENV"
+          echo "GOSUMDB=$(go env GOSUMDB)" >>"$GITHUB_ENV"
+      - name: release.sh
+        run: bash scripts/release.sh
+      - name: 核对包
+        id: pkg
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          shopt -s nullglob
+          dirs=(release/arris-*/)
+          [ ${#dirs[@]} = 1 ] || fail "release/ 下应正好有一个包目录，实际 ${#dirs[@]} 个"
+          dir=${dirs[0]%/}
+          name=${dir#release/}
+          version=${name#arris-}
+          tarball=$name-linux-amd64.tar.gz
+          sum=$dir/$tarball.sha256
+          commit=$(git rev-parse HEAD)
+          [ -f "$dir/$tarball" ] && [ -f "$sum" ] || fail "$dir 里缺 $tarball 或它的 .sha256"
+          [[ $version == *-"${commit:0:12}" ]] || fail "版本号 $version 和检出的提交 $commit 对不上"
+          hash=$(cut -d' ' -f1 "$sum")
+          [ "$(wc -l <"$sum")" = 1 ] && [[ $hash =~ ^[0-9a-f]{64}$ ]] && [ "$(cut -d' ' -f3- "$sum")" = "$tarball" ] ||
+            fail "$sum 的格式不对"
+          (cd "$dir" && sha256sum --check --strict "$tarball.sha256")
+          [ "$(tar -xzOf "$dir/$tarball" "$name/VERSION")" = "$version" ] || fail "包里的 VERSION 不是 $version"
+          # 成员用的命令行工具：clients/ 里正好四个程序和 SHA256SUMS、VERSION，校验值对得上，版本和平台同一个
+          cdir=$RUNNER_TEMP/clients-check
+          rm -rf "$cdir" && mkdir -p "$cdir"
+          tar -xzf "$dir/$tarball" -C "$cdir" "$name/clients"
+          cdir=$cdir/$name/clients
+          want='SHA256SUMS VERSION arrisctl-darwin-amd64 arrisctl-darwin-arm64 arrisctl-linux-amd64 arrisctl-windows-amd64.exe'
+          [ "$(ls -A "$cdir" | LC_ALL=C sort | paste -sd' ')" = "$want" ] || fail "包里的 clients/ 不对：$(ls -A "$cdir" | paste -sd' ')"
+          [ "$(cut -d' ' -f3- "$cdir/SHA256SUMS" | LC_ALL=C sort | paste -sd' ')" = "${want#SHA256SUMS VERSION }" ] ||
+            fail "clients/SHA256SUMS 列的文件不对"
+          (cd "$cdir" && sha256sum --check --strict SHA256SUMS)
+          [ "$(cat "$cdir/VERSION")" = "$version" ] || fail "clients/VERSION 不是 $version"
+          # 本机运行用的两个包（arris local）：和各自的 .sha256 对得上，里面正好是该有的文件；目录里一共这 6 个文件
+          win=$name-windows-amd64.zip mac=$name-darwin-arm64.tar.gz
+          for f in "$win" "$mac"; do
+            [ -f "$dir/$f" ] && [ -f "$dir/$f.sha256" ] || fail "$dir 里缺 $f 或它的 .sha256"
+            [ "$(wc -l <"$dir/$f.sha256")" = 1 ] && [ "$(cut -d' ' -f3- "$dir/$f.sha256")" = "$f" ] || fail "$f.sha256 的格式不对"
+            (cd "$dir" && sha256sum --check --strict "$f.sha256")
+          done
+          w=$name-windows-amd64 m=$name-darwin-arm64
+          lic="LICENSE NOTICE THIRD_PARTY_NOTICES.txt"
+          [ "$(unzip -Z1 "$dir/$win" | LC_ALL=C sort | paste -sd' ')" = "$w/ $w/${lic// / $w/} $w/VERSION $w/arris.exe $w/启动.bat" ] ||
+            fail "$win 里的文件不对：$(unzip -Z1 "$dir/$win" | paste -sd' ')"
+          [ "$(tar -tzf "$dir/$mac" | LC_ALL=C sort | paste -sd' ')" = "$m/ $m/${lic// / $m/} $m/VERSION $m/arris" ] ||
+            fail "$mac 里的文件不对：$(tar -tzf "$dir/$mac" | paste -sd' ')"
+          # 三个包都带本项目的许可证（和仓库里的一样）、致谢和第三方许可证（不为空）
+          for f in $lic; do
+            [ "$(tar -xzOf "$dir/$tarball" "$name/$f" | wc -c)" -gt 0 ] || fail "$tarball 里没有 $f 或者是空的"
+            [ "$(unzip -p "$dir/$win" "$w/$f" | wc -c)" -gt 0 ] || fail "$win 里的 $f 是空的"
+            [ "$(tar -xzOf "$dir/$mac" "$m/$f" | wc -c)" -gt 0 ] || fail "$mac 里的 $f 是空的"
+          done
+          for got in "$(tar -xzOf "$dir/$tarball" "$name/LICENSE" | sha256sum)" "$(unzip -p "$dir/$win" "$w/LICENSE" | sha256sum)" \
+            "$(tar -xzOf "$dir/$mac" "$m/LICENSE" | sha256sum)"; do
+            [ "$got" = "$(sha256sum <LICENSE)" ] || fail "包里的 LICENSE 和仓库里的不一样"
+          done
+          [ "$(ls -A "$dir" | wc -l)" = 6 ] || fail "$dir 里应正好有 6 个文件：$(ls -A "$dir" | paste -sd' ')"
+          # 推标签：发布用这个标签，版本号里也必须是它。手动：草稿用版本号当标签名，不占正式的标签
+          release_tag=$version
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            [[ $version =~ ^(.+)-[0-9]{8}-[0-9a-f]{12}$ && ${BASH_REMATCH[1]} == "$GITHUB_REF_NAME" ]] ||
+              fail "版本号 $version 里的标签不是 $GITHUB_REF_NAME（这个提交上还有别的标签？）"
+            release_tag=$GITHUB_REF_NAME
+          fi
+          {
+            echo "dir=$dir"
+            echo "artifact=release-$name"
+            echo "tarball=$tarball"
+            echo "local_win=$win"
+            echo "local_mac=$mac"
+            echo "version=$version"
+            echo "commit=$commit"
+            echo "sha256=$hash"
+            echo "release_tag=$release_tag"
+          } >>"$GITHUB_OUTPUT"
+          {
+            echo '| | |'
+            echo '|---|---|'
+            echo "| 版本 | \`$version\` |"
+            echo "| 提交 | \`$commit\` |"
+            echo "| SHA-256 | \`$hash\` |"
+            echo "| Go | $(go env GOVERSION) |"
+            echo "| Node | $(node --version) |"
+            echo "| npm | $(npm --version) |"
+          } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pkg.outputs.artifact }}
+          path: ${{ steps.pkg.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 90
+          # 已经是 gzip，不再压
+          compression-level: 0
+
+  publish:
+    name: ${{ github.event_name == 'push' && '发布' || '草稿' }}
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARBALL: ${{ needs.build.outputs.tarball }}
+      LOCAL_WIN: ${{ needs.build.outputs.local_win }}
+      LOCAL_MAC: ${{ needs.build.outputs.local_mac }}
+      VERSION: ${{ needs.build.outputs.version }}
+      COMMIT: ${{ needs.build.outputs.commit }}
+      SHA256: ${{ needs.build.outputs.sha256 }}
+      RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: pkg
+      - name: 核对包
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          want=$(printf '%s\n' "$TARBALL" "$LOCAL_WIN" "$LOCAL_MAC" | sed 'p; s/$/.sha256/' | LC_ALL=C sort | paste -sd' ')
+          [ "$(ls -A pkg | LC_ALL=C sort | paste -sd' ')" = "$want" ] || fail "产物里应只有这 6 个文件：$want"
+          for f in "$TARBALL" "$LOCAL_WIN" "$LOCAL_MAC"; do
+            (cd pkg && sha256sum --check --strict "$f.sha256")
+          done
+          [ "$(cut -d' ' -f1 "pkg/$TARBALL.sha256")" = "$SHA256" ] || fail "产物的 SHA-256 和出包时的不一样"
+      - name: 同名的发布已存在时停下
+        run: |
+          found=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | if .draft then "草稿" else "已发布" end')
+          if [ -n "$found" ]; then
+            echo "::error::$RELEASE_TAG 已经有发布（$(paste -sd/ <<<"$found")），没有覆盖：核对后删掉再重跑"
+            exit 1
+          fi
+      # 先建成草稿挂上文件：上传失败、核对不过都只留下草稿，虚拟机只看正式发布
+      - name: 建草稿
+        id: draft
+        run: |
+          printf '版本 %s\n提交 %s\nSHA-256 %s\n' "$VERSION" "$COMMIT" "$SHA256" >"$RUNNER_TEMP/notes.md"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then where=(--verify-tag); else where=(--target "$COMMIT"); fi
+          # 服务器用的包（自动更新只认它）和本机运行用的两个包，各带 .sha256，都用 release.sh 出的原名
+          gh release create "$RELEASE_TAG" "pkg/$TARBALL" "pkg/$TARBALL.sha256" "pkg/$LOCAL_WIN" "pkg/$LOCAL_WIN.sha256" \
+            "pkg/$LOCAL_MAC" "pkg/$LOCAL_MAC.sha256" --draft --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${where[@]}"
+          id=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG and .draft) | .id')
+          [[ $id =~ ^[0-9]+$ ]] || { echo "::error::找不到刚建的草稿，或者不止一个：$id"; exit 1; }
+          echo "id=$id" >>"$GITHUB_OUTPUT"
+          gh api "repos/{owner}/{repo}/releases/$id" --jq '"草稿 " + .html_url' >>"$GITHUB_STEP_SUMMARY"
+      - name: 核对草稿上的文件
+        env:
+          ID: ${{ steps.draft.outputs.id }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          got=$(gh api "repos/{owner}/{repo}/releases/$ID" --jq '[.assets[] | .name + ":" + .state] | sort | join(" ")')
+          want=$(printf '%s\n' "$TARBALL" "$LOCAL_WIN" "$LOCAL_MAC" | sed 'p; s/$/.sha256/' | sed 's/$/:uploaded/' | LC_ALL=C sort | paste -sd' ')
+          [ "$got" = "$want" ] || fail "草稿上的文件不对：$got"
+          assets=$(gh api "repos/{owner}/{repo}/releases/$ID" --jq '.assets[] | [.id, .name] | @tsv')
+          mkdir "$RUNNER_TEMP/back"
+          while IFS=$'\t' read -r aid name; do
+            gh api "repos/{owner}/{repo}/releases/assets/$aid" -H 'Accept: application/octet-stream' >"$RUNNER_TEMP/back/$name"
+            cmp -s "$RUNNER_TEMP/back/$name" "pkg/$name" || fail "草稿上的 $name 和出的包不一样"
+          done <<<"$assets"
+      # 最后一步：改成正式发布并标成最新。这之后虚拟机就会装
+      - name: 正式发布
+        if: github.event_name == 'push'
+        env:
+          ID: ${{ steps.draft.outputs.id }}
+        run: |
+          url=$(gh api -X PATCH "repos/{owner}/{repo}/releases/$ID" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url)
+          echo "发布 $url" >>"$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,11 @@
+# 文本文件在仓库和工作区里一律用 LF。
+# 本机 git 开着 autocrlf：不加这一条，Windows 上检出的安装脚本、systemd 单元会变成 CRLF，
+# 打进发布包后在 Linux 上直接报错；Go embed 进去的迁移 SQL 和测试基准数据也不该随检出平台变化。
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

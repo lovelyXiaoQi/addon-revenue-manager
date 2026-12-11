@@ -1,0 +1,61 @@
+[Unit]
+Description=Arris 组件管理平台
+After=network-online.target
+Wants=network-online.target
+# 维护门禁：deploy/install.sh restore-db 换库的整个过程里都有这个文件（断电、被杀之后也在）。它在的时候服务起不来，
+# 开机也一样：换了一半的库不能被打开、被迁移。处理办法见 deploy/README.md 12.1。
+AssertPathExists=!/etc/arris/db-maintenance
+
+[Service]
+Type=simple
+User=arris
+Group=arris
+EnvironmentFile=/etc/arris/arris.env
+ExecStart=/opt/arris/current/arris serve
+Restart=on-failure
+RestartSec=3
+
+# 内存：GOMEMLIMIT 是 Go 运行时的"软上限"，MemoryMax 是 systemd 的硬上限（超过就被系统杀掉）。
+#   - 登录时每算一个密码哈希（argon2）要 64 MiB，同时最多算 ARRIS_HASH_CONCURRENCY 个（默认 2），
+#     活跃的堆最多约 128 MiB + 程序本身的几十 MB。
+#   - 实测（登录压测）：不设 GOMEMLIMIT 时峰值约 500 MB，几乎顶满 512M；设 300MiB 时峰值约 360 MB。
+#     软上限不是硬限制：分配快过垃圾回收时会超出（Go 的 GC 文档明说不保证），实测超出两到四成。
+#     复测（Windows，正确密码的登录压测，峰值工作集 / 峰值提交）：
+#       30 秒 12 并发：不设 424 / 520 MiB；300MiB 361 / 411 MiB；460MiB 424 / 518 MiB（和不设一样，起不到作用）
+#       60 秒 24 并发：不设 543 / 638 MiB；300MiB 363 / 427 MiB
+#   - 所以取 300MiB：峰值按偏大的"提交"算也只有约 430 MiB，离 512M 还有八九十 MiB，留给页缓存和并发连接。
+#     按 Go 文档"留 5–10%"取 460MiB 的话，峰值和不设一样会超过 512M，被系统杀掉。
+#   - 也不能再往低调：离活跃的堆（约 200 MiB）太近，垃圾回收会一直跑；300MiB 时登录吞吐只比不设低一成左右。
+#   - 调大 ARRIS_HASH_CONCURRENCY 时，每多 1 个并发，两个值各加约 80 MiB。
+#   - 想临时改 GOMEMLIMIT，在 /etc/arris/arris.env 里加一行 GOMEMLIMIT=…（那里的值优先于这里）。
+Environment=GOMEMLIMIT=300MiB
+MemoryMax=512M
+
+# 沙箱：只有数据目录可写，不能提权，看不到别的进程。
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/arris
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# /proc 下只看得到自己的进程，也看不到和进程无关的内核信息（systemd 247 起；以非 root 用户运行才生效）。
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

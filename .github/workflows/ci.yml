@@ -1,0 +1,307 @@
+name: 检查
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # 出包流水线推标签时先整套调用这里
+  workflow_call:
+
+# 同一分支上新的一次取消旧的（合并请求按来源分支算）。
+# 被调用时 github.workflow 是调用方的名字：加前缀免得和调用方自己的并发组同名而互相卡住
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # 只用 setup-go 按 go.mod 装的那一版，不让 go 命令自己换工具链
+  GOTOOLCHAIN: local
+
+jobs:
+  backend:
+    name: 后端
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # 和发布构建一样不用 cgo
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt -l
+        run: |
+          out=$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)
+          if [ -n "$out" ]; then
+            while IFS= read -r f; do echo "::error file=$f::没有按 gofmt 格式化"; done <<<"$out"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: go build
+        run: go build ./...
+      - name: go test
+        # -count=1：setup-go 恢复了构建缓存，不能让测试结果也从缓存里来
+        run: go test -count=1 ./...
+
+  race:
+    # 竞态检测下纯 Go 的 SQLite 慢几十倍，一个任务跑全部包要一个多小时（2026-12-10 那次 60 分钟被取消，接口包 30 分钟没跑完）：
+    # 拆成五份并行跑。接口包单独两份；其余按竞态检测下的用时分三份，最后一份是 go list 的全部包减去前面写明的，新加的包落进它
+    name: 后端（竞态检测：${{ matrix.name }}）
+    runs-on: ubuntu-26.04
+    # 估计每份十来分钟（见下面各份的注释），留三倍余量
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # -race 要 cgo
+      CGO_ENABLED: "1"
+    strategy:
+      # 一份出了竞态不取消别的，一次看全
+      fail-fast: false
+      matrix:
+        include:
+          # 接口包按测试名分两份，各一百七十个左右的测试
+          - part: api-1
+            name: 接口包一
+          - part: api-2
+            name: 接口包二
+          - part: slow-1
+            name: 慢包一
+          - part: slow-2
+            name: 慢包二
+          - part: rest
+            name: 其余的包
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test -race
+        env:
+          PART: ${{ matrix.part }}
+        # 单个包的限时 30 分钟：拆开之前跑完的包里最慢的 internal/accounts 用了 14 分钟（那时测试库还是每个测试从头迁移）
+        run: |
+          api=arris/internal/api
+          # -run 和 -skip 用同一个式子，两份合起来正好是接口包的全部测试
+          split='^Test[A-N]'
+          # 本机不带 -race 的 CPU 时间约 13、11、9 秒（竞态检测下乘五六十）
+          slow1=(arris/internal/notify arris/internal/flow arris/internal/ledger)
+          # 约 11、10、11 秒；internal/db 的迁移测试从头迁移，上次竞态检测 6 分钟
+          slow2=(arris/internal/submissions arris/cmd/arris arris/internal/localpack arris/internal/db)
+          all=$(go list ./...)
+          for p in "$api" "${slow1[@]}" "${slow2[@]}"; do
+            grep -qxF "$p" <<<"$all" || { echo "::error::$p 不在 go list ./... 里，改一下这里的分法"; exit 1; }
+          done
+          args=(-count=1 -race -timeout=30m)
+          case $PART in
+            api-1) pkgs=("$api") && args+=(-run "$split") ;;
+            api-2) pkgs=("$api") && args+=(-skip "$split") ;;
+            slow-1) pkgs=("${slow1[@]}") ;;
+            slow-2) pkgs=("${slow2[@]}") ;;
+            rest) mapfile -t pkgs < <(grep -vxF -f <(printf '%s\n' "$api" "${slow1[@]}" "${slow2[@]}") <<<"$all") ;;
+            *) echo "::error::不认识的一份：$PART" && exit 1 ;;
+          esac
+          echo "这一份：${pkgs[*]} ${args[*]}"
+          go test "${args[@]}" "${pkgs[@]}"
+
+  frontend:
+    name: 前端
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  scripts:
+    name: 脚本
+    runs-on: ubuntu-26.04
+    # 自动更新的自测要把更新程序运行一百多次（本机 Git Bash 约 7 分钟，Linux 上快得多），留足余量
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: bash -n
+        run: git ls-files -z -- '*.sh' | xargs -0 -n1 bash -n
+      - name: shellcheck
+        # scripts/env.sh 没有 shebang（给 bash source 的），其余都是 bash：统一按 bash 查。
+        # 还没在本机跑过 shellcheck，先只拦 error 级别。
+        run: |
+          shellcheck --version
+          git ls-files -z -- '*.sh' | xargs -0 shellcheck --shell=bash --severity=error
+      - name: update-test.sh
+        # 自动更新（deploy/vm/arris-update.sh）的自测：不联网、不要 root、不要 Docker，
+        # 假的 curl、flock 等放在 PATH 最前面；要 perl 的 JSON::PP，缺了自测一开始就会报出来
+        run: bash deploy/test/update-test.sh
+      - name: relay-test.sh
+        # 中转配置的静态检查：nginx 的放行名单和平台的 relayHosts 一致、网易接口那段只在隧道地址上、
+        # 防火墙不用协议名。真正的 nginx -t、nft -c 在链路测试里
+        run: bash deploy/test/relay-test.sh
+      - name: health-test.sh
+        # 健康检查的自测：告警标题（alert.env 的 ALERT_TITLE；以前装的机器上没有这一项时照旧是 Arris）
+        run: bash deploy/test/health-test.sh
+
+  package:
+    name: 出包
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.pkg.outputs.name }}
+      tarball: ${{ steps.pkg.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # release.sh 按提交上的标签定版本号：要全部历史和标签
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: 模块代理用 Go 的默认值
+        # scripts/env.sh 在没设代理时会换成国内镜像
+        run: |
+          echo "GOPROXY=$(go env GOPROXY)" >>"$GITHUB_ENV"
+          echo "GOSUMDB=$(go env GOSUMDB)" >>"$GITHUB_ENV"
+      - name: release.sh
+        run: bash scripts/release.sh
+      - name: 核对包
+        id: pkg
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          shopt -s nullglob
+          dirs=(release/arris-*/)
+          [ ${#dirs[@]} = 1 ] || fail "release/ 下应正好有一个包目录，实际 ${#dirs[@]} 个"
+          dir=${dirs[0]%/}
+          name=${dir#release/}
+          version=${name#arris-}
+          tarball=$name-linux-amd64.tar.gz
+          sum=$dir/$tarball.sha256
+          commit=$(git rev-parse HEAD)
+          [ -f "$dir/$tarball" ] && [ -f "$sum" ] || fail "$dir 里缺 $tarball 或它的 .sha256"
+          [[ $version == *-"${commit:0:12}" ]] || fail "版本号 $version 和检出的提交 $commit 对不上"
+          hash=$(cut -d' ' -f1 "$sum")
+          [ "$(wc -l <"$sum")" = 1 ] && [[ $hash =~ ^[0-9a-f]{64}$ ]] && [ "$(cut -d' ' -f3- "$sum")" = "$tarball" ] ||
+            fail "$sum 的格式不对"
+          (cd "$dir" && sha256sum --check --strict "$tarball.sha256")
+          [ "$(tar -xzOf "$dir/$tarball" "$name/VERSION")" = "$version" ] || fail "包里的 VERSION 不是 $version"
+          # 成员用的命令行工具：clients/ 里正好四个程序和 SHA256SUMS、VERSION，校验值对得上，版本和平台同一个
+          cdir=$RUNNER_TEMP/clients-check
+          rm -rf "$cdir" && mkdir -p "$cdir"
+          tar -xzf "$dir/$tarball" -C "$cdir" "$name/clients"
+          cdir=$cdir/$name/clients
+          want='SHA256SUMS VERSION arrisctl-darwin-amd64 arrisctl-darwin-arm64 arrisctl-linux-amd64 arrisctl-windows-amd64.exe'
+          [ "$(ls -A "$cdir" | LC_ALL=C sort | paste -sd' ')" = "$want" ] || fail "包里的 clients/ 不对：$(ls -A "$cdir" | paste -sd' ')"
+          [ "$(cut -d' ' -f3- "$cdir/SHA256SUMS" | LC_ALL=C sort | paste -sd' ')" = "${want#SHA256SUMS VERSION }" ] ||
+            fail "clients/SHA256SUMS 列的文件不对"
+          (cd "$cdir" && sha256sum --check --strict SHA256SUMS)
+          [ "$(cat "$cdir/VERSION")" = "$version" ] || fail "clients/VERSION 不是 $version"
+          # 本机运行用的两个包（arris local）：和各自的 .sha256 对得上，里面正好是该有的文件
+          win=$name-windows-amd64.zip mac=$name-darwin-arm64.tar.gz
+          for f in "$win" "$mac"; do
+            [ -f "$dir/$f" ] && [ -f "$dir/$f.sha256" ] || fail "$dir 里缺 $f 或它的 .sha256"
+            [ "$(wc -l <"$dir/$f.sha256")" = 1 ] && [ "$(cut -d' ' -f3- "$dir/$f.sha256")" = "$f" ] || fail "$f.sha256 的格式不对"
+            (cd "$dir" && sha256sum --check --strict "$f.sha256")
+          done
+          w=$name-windows-amd64 m=$name-darwin-arm64
+          lic="LICENSE NOTICE THIRD_PARTY_NOTICES.txt"
+          [ "$(unzip -Z1 "$dir/$win" | LC_ALL=C sort | paste -sd' ')" = "$w/ $w/${lic// / $w/} $w/VERSION $w/arris.exe $w/启动.bat" ] ||
+            fail "$win 里的文件不对：$(unzip -Z1 "$dir/$win" | paste -sd' ')"
+          [ "$(tar -tzf "$dir/$mac" | LC_ALL=C sort | paste -sd' ')" = "$m/ $m/${lic// / $m/} $m/VERSION $m/arris" ] ||
+            fail "$mac 里的文件不对：$(tar -tzf "$dir/$mac" | paste -sd' ')"
+          # 三个包都带本项目的许可证（和仓库里的一样）、致谢和第三方许可证（不为空）
+          for f in $lic; do
+            [ "$(tar -xzOf "$dir/$tarball" "$name/$f" | wc -c)" -gt 0 ] || fail "$tarball 里没有 $f 或者是空的"
+            [ "$(unzip -p "$dir/$win" "$w/$f" | wc -c)" -gt 0 ] || fail "$win 里的 $f 是空的"
+            [ "$(tar -xzOf "$dir/$mac" "$m/$f" | wc -c)" -gt 0 ] || fail "$mac 里的 $f 是空的"
+          done
+          for got in "$(tar -xzOf "$dir/$tarball" "$name/LICENSE" | sha256sum)" "$(unzip -p "$dir/$win" "$w/LICENSE" | sha256sum)" \
+            "$(tar -xzOf "$dir/$mac" "$m/LICENSE" | sha256sum)"; do
+            [ "$got" = "$(sha256sum <LICENSE)" ] || fail "包里的 LICENSE 和仓库里的不一样"
+          done
+          {
+            echo "dir=$dir"
+            echo "name=$name"
+            echo "tarball=$tarball"
+          } >>"$GITHUB_OUTPUT"
+          {
+            echo '| | |'
+            echo '|---|---|'
+            echo "| 版本 | \`$version\` |"
+            echo "| 提交 | \`$commit\` |"
+            echo "| SHA-256 | \`$hash\` |"
+            echo "| 包 | $(du -h "$dir/$tarball" | cut -f1) |"
+            echo "| arrisctl（4 个，没压缩） | $(du -ch "$cdir"/arrisctl-* | tail -n 1 | cut -f1) |"
+            echo "| Go | $(go env GOVERSION) |"
+            echo "| Node | $(node --version) |"
+            echo "| npm | $(npm --version) |"
+          } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: ${{ steps.pkg.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 7
+          # 已经是 gzip，不再压
+          compression-level: 0
+
+  chain:
+    name: 链路测试
+    needs: package
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.package.outputs.name }}
+          path: pkg
+      - name: chain-test.sh
+        env:
+          TARBALL: ${{ needs.package.outputs.tarball }}
+        run: |
+          (cd pkg && sha256sum --check --strict "$TARBALL.sha256")
+          bash deploy/test/chain-test.sh "pkg/$TARBALL"

@@ -1,0 +1,12 @@
+[Unit]
+Description=每 5 分钟查一次 Arris 组件管理平台有没有新的正式发布
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+# 每次再随机错开最多 1 分钟。上一次还没结束时不会再开一个（oneshot）。
+RandomizedDelaySec=1min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,74 @@
+/*
+ * 设计令牌：浅色与深色两套取值。
+ * 跟着主色变的那些（底、线、字、--brand*、--sel、--acc、--mark、遮罩和浮层阴影）这里写的是默认的那一套（靛蓝），
+ * 由 src/lib/accent.ts 生成、测试核对两边一致：没设过主色、登录页都用它。团队设了主色时，应用里由 public/theme.js（首帧前，
+ * 读缓存）和 src/app/accent-style.ts（取到 /api/brand 之后）在页面上盖一层样式。对比度的要求见 accent.ts。
+ *
+ * 深色怎么触发由引入方决定：应用里是 <html class="dark">（用户可以切换），
+ * 登录页没有用户偏好，跟随系统。两边各自用 @custom-variant dark 声明。
+ */
+:root {
+  color-scheme: light;
+  --bg: #f8f9fb;
+  --side: #eff0f5;
+  --surf: #ffffff;
+  --line: #e1e3ea;
+  --line2: #ced0da;
+  --ink: #1a1b21;
+  --ink2: #555862;
+  --ink3: #636673;
+  --brand: #d5dcff;
+  --brandhov: #c0cbff;
+  --brandink: #2e3374;
+  --sel: #ecefff;
+  --acc: #525ac2;
+  --mark: #606adb;
+  --track: #e9ebf2;
+  --hover: #eceef4;
+  --ok: #1b6e45;
+  --okbg: #e4f3ea;
+  --warn: #855000;
+  --warnbg: #faefd9;
+  --bad: #a8231c;
+  --badbg: #fbe7e5;
+  /* 浮层（菜单、对话框、提示）离开页面平面时用的阴影；面板本身不加阴影 */
+  --overlay-shadow: 0 12px 28px -12px rgb(26 27 33 / 0.28), 0 2px 6px -2px rgb(26 27 33 / 0.1);
+  --scrim: rgb(26 27 33 / 0.32);
+  /* 密度（亮暗、桌面手机共用）：高密度表格的行高（单行 32、触屏 44、带两行事实 48）和紧凑控件的高度 */
+  --table-row-compact: 2rem;
+  --table-row-touch: 2.75rem;
+  --table-row-detail: 3rem;
+  --control-compact: 2rem;
+  /* 间距（全站界面规范第 7 节）：页面四周 12（侧栏常驻的宽屏 16），模块之间 16，面板内左右 12 */
+  --page-x: 0.75rem;
+  --page-x-shell: 1rem;
+  --page-gap: 1rem;
+  --panel-x: 0.75rem;
+
+  @variant dark {
+    color-scheme: dark;
+    --bg: #121317;
+    --side: #15161c;
+    --surf: #18191f;
+    --line: #282a33;
+    --line2: #373a44;
+    --ink: #eaecf3;
+    --ink2: #b0b3c0;
+    --ink3: #8e919f;
+    --brandhov: #e6ebff;
+    --brandink: #1b1f4b;
+    --sel: #232639;
+    --acc: #bac5ff;
+    --mark: #7c89fa;
+    --track: #24262e;
+    --hover: #1f2127;
+    --ok: #7bd3a0;
+    --okbg: #16301f;
+    --warn: #e7bb72;
+    --warnbg: #33270f;
+    --bad: #f4958d;
+    --badbg: #3a1b19;
+    --overlay-shadow: 0 16px 32px -12px rgb(0 0 0 / 0.6), 0 2px 8px -2px rgb(0 0 0 / 0.4);
+    --scrim: rgb(0 0 0 / 0.5);
+  }
+}

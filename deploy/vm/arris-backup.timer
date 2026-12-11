@@ -1,0 +1,12 @@
+[Unit]
+Description=每天做一次 Arris 组件管理平台的数据库备份
+
+[Timer]
+# 北京时间 03:30（虚拟机的时区设成别的也不影响），前后随机错开最多 10 分钟。
+OnCalendar=*-*-* 03:30:00 Asia/Shanghai
+RandomizedDelaySec=10min
+# 到点时虚拟机没开着，开机后补做一次。
+Persistent=true
+
+[Install]
+WantedBy=timers.target

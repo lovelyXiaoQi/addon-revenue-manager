@@ -1,0 +1,15 @@
+[Unit]
+Description=Arris 组件管理平台 每日备份（本地保留若干天，可选交给钩子加密、传到异地）
+Documentation=file:/opt/arris/current/deploy/README.md
+After=arris.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arris/current/deploy/vm/arris-backup.sh
+# 备份是后台活：让出 CPU 和磁盘。
+Nice=10
+IOSchedulingClass=idle
+# 钩子可能要上传，给足时间；超时算失败，健康检查会报。
+TimeoutStartSec=2h
+UMask=0077
+PrivateTmp=yes

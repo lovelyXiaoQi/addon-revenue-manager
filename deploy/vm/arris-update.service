@@ -1,0 +1,16 @@
+[Unit]
+Description=Arris 组件管理平台 自动更新（GitHub 上有更新的正式发布时下载、核对、升级）
+Documentation=file:/opt/arris/current/deploy/AUTO-UPDATE.md
+Wants=network-online.target
+After=network-online.target arris.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arris/current/deploy/vm/arris-update.sh run
+# 配置（里面有令牌）由脚本自己读，不用 EnvironmentFile=：那样令牌会进到 install.sh 和平台程序的环境里。
+# 升级要换 /opt、/etc、/usr/local/bin 下的文件、重启服务，所以不加 ProtectSystem 之类的沙箱。
+# 一次升级（下载、检查、备份、换版本、公网验收）一般几分钟；超时算失败。
+TimeoutStartSec=1h
+# 超时或被停止时 install.sh 也收到 SIGTERM，它会放回旧版本：给它时间做完。
+TimeoutStopSec=10min
+UMask=0077

@@ -1,0 +1,32 @@
+[Unit]
+Description=Arris 组件管理平台 健康检查（平台、隧道或公网访问、证书、证书续期、备份、磁盘）
+Documentation=file:/opt/arris/current/deploy/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arris/current/deploy/vm/arris-health.sh
+# 记着每一项是否在故障中、报过没有（同一故障只报一次）。重启后也要记得，所以放在 /var/lib 而不是 /run。
+StateDirectory=arris-health
+StateDirectoryMode=0700
+TimeoutStartSec=3min
+UMask=0077
+
+# 沙箱：以 root 运行（要读 /etc/arris/alert.env 和 Caddy 的日志），能力集只留两项：CAP_NET_ADMIN（读 WireGuard 的
+# 握手时间要它，它能做的远不止读）、CAP_DAC_READ_SEARCH（看 /var/lib/arris/backups 里的备份要它，它能读任何文件）。
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
