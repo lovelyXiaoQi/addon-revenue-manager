@@ -10,6 +10,7 @@ import { useDocumentTitle } from '@/app/shell/document-title'
 import { useListingFlags } from '@/pages/components/use-listing-flags'
 import { StateLine } from '@/components/app/empty-state'
 import { Hint } from '@/components/app/hint'
+import { MobileList } from '@/components/app/mobile-list'
 import { Num } from '@/components/app/num'
 import { PageContent, PageHeader } from '@/components/app/page'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
@@ -95,17 +96,23 @@ function BalanceStrip({ member, balance }: { member: Member; balance: Balance })
   } else if (balance.overdue_soon) nextNote = <StatusTag status="payoutDue" />
   return (
     <StatStrip label={`${member.name}的结余`}>
-      <Stat label="累计应得（元）" value={formatYuan(balance.earned_fen)} />
+      <Stat label="累计应得（元）" value={formatYuan(balance.earned_fen)} changed={balance.earned_fen} />
       <Stat
         label="已打款（税前，元）"
         value={formatYuan(balance.paid_fen)}
+        changed={balance.paid_fen}
         note={
           balance.last_payment_date
             ? `上次 ${shortDay(balance.last_payment_date, today)}（${balance.days_since_payment === 0 ? '今天' : `${balance.days_since_payment} 天前`}）`
             : '未打过款'
         }
       />
-      <Stat label="结余（元）" value={<Num value={balance.balance_fen} kind="fen" negative="bad" />} note={balanceNote(balance)} />
+      <Stat
+        label="结余（元）"
+        value={<Num value={balance.balance_fen} kind="fen" negative="bad" />}
+        note={balanceNote(balance)}
+        changed={balance.balance_fen}
+      />
       <Stat
         label="下次打款"
         value={deadline ? shortDay(deadline, today) : balance.payout_cycle_days === null ? '不提醒' : '未打过款'}
@@ -219,35 +226,51 @@ function PaymentsPanel({
         <StateLine>没有打款记录</StateLine>
       ) : (
         <>
-          <Table>
-            <TableCaption>{`${member.name}最近的打款，新的在前`}</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>打款日期</TableHead>
-                <TableHead numeric>税前</TableHead>
-                <TableHead numeric>税后</TableHead>
-                <TableHead>备注</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((p) => (
-                <TableRow key={p.id}>
-                  <TableRowHeader className="font-normal tabular-nums" title={`记录于 ${formatStamp(p.created_at, now)}`}>
-                    {p.payment_date}
-                  </TableRowHeader>
-                  <TableCell numeric className={p.amount_fen < 0 ? 'text-bad' : undefined}>
-                    {formatFen(p.amount_fen)}
-                  </TableCell>
-                  <TableCell numeric className={p.post_tax_fen === null ? 'text-ink3' : undefined}>
-                    {p.post_tax_fen === null ? PLACEHOLDER : formatFen(p.post_tax_fen)}
-                  </TableCell>
-                  <TableCell className="max-w-52 truncate text-ink2" title={p.notes || undefined}>
-                    {p.notes || <span className="text-ink3">{PLACEHOLDER}</span>}
-                  </TableCell>
+          <div className="max-sm:hidden">
+            <Table>
+              <TableCaption>{`${member.name}最近的打款，新的在前`}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>打款日期</TableHead>
+                  <TableHead numeric>税前</TableHead>
+                  <TableHead numeric>税后</TableHead>
+                  <TableHead>备注</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {items.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableRowHeader className="font-normal tabular-nums" title={`记录于 ${formatStamp(p.created_at, now)}`}>
+                      {p.payment_date}
+                    </TableRowHeader>
+                    <TableCell numeric className={p.amount_fen < 0 ? 'text-bad' : undefined}>
+                      {formatFen(p.amount_fen)}
+                    </TableCell>
+                    <TableCell numeric className={p.post_tax_fen === null ? 'text-ink3' : undefined}>
+                      {p.post_tax_fen === null ? PLACEHOLDER : formatFen(p.post_tax_fen)}
+                    </TableCell>
+                    <TableCell className="max-w-52 truncate text-ink2" title={p.notes || undefined}>
+                      {p.notes || <span className="text-ink3">{PLACEHOLDER}</span>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <MobileList
+            label={`${member.name}最近的打款`}
+            items={items.map((p) => ({
+              key: p.id,
+              title: <span className="tabular-nums">{p.payment_date}</span>,
+              value: <Num value={p.amount_fen} kind="fen" negative="bad" />,
+              meta: (
+                <>
+                  <span className="tabular-nums">{p.post_tax_fen === null ? '税后 —' : `税后 ${formatFen(p.post_tax_fen)}`}</span>
+                  {p.notes && <span className="truncate">{p.notes}</span>}
+                </>
+              ),
+            }))}
+          />
           <PanelFooter className="tabular-nums">{`全部 ${formatInteger(totals.count)} 笔：${paymentTotalsText(totals)}`}</PanelFooter>
         </>
       )}
@@ -256,6 +279,19 @@ function PaymentsPanel({
 }
 
 // ───────────────────────── 各结算期的应得 ─────────────────────────
+
+const PERIOD_SORT_LABELS = { period: '结算期', earned: '应得', paid: '已付', unpaid: '未付', status: '状态' }
+
+/** 手机上一期（和合计）的第二行：应得、已付、未付。 */
+function PeriodAmounts({ earned, paid, unpaid }: { earned: number; paid: number; unpaid: number }) {
+  return (
+    <>
+      <span className="tabular-nums">{`应得 ${formatFen(earned)}`}</span>
+      <span className="tabular-nums">{`已付 ${formatFen(paid)}`}</span>
+      <span className="tabular-nums">{`未付 ${formatFen(unpaid)}`}</span>
+    </>
+  )
+}
 
 /** 各结算期的应得、已付、未付：新的在前，先列 MEMBER_PERIODS_SHOWN 期，要看更早的再展开（数据已经在手上）。 */
 function PeriodsPanel({ member, periods }: { member: Member; periods: MemberPeriod[] }) {
@@ -278,8 +314,8 @@ function PeriodsPanel({ member, periods }: { member: Member; periods: MemberPeri
         <StateLine>没有应得</StateLine>
       ) : (
         <>
-          <>
-            <SortBar by={sort} labels={{ period: '结算期', earned: '应得', paid: '已付', unpaid: '未付', status: '状态' }} />
+          <div className="max-sm:hidden">
+            <SortBar by={sort} labels={PERIOD_SORT_LABELS} />
             <Table>
               <TableCaption>{`${member.name}各结算期的应得、已付、未付`}</TableCaption>
               <TableHeader>
@@ -341,7 +377,26 @@ function PeriodsPanel({ member, periods }: { member: Member; periods: MemberPeri
                 </TableFooter>
               )}
             </Table>
-          </>
+          </div>
+          <SortBar mode="always" by={sort} labels={PERIOD_SORT_LABELS} className="sm:hidden" />
+          <MobileList
+            label={`${member.name}各结算期的应得`}
+            items={shown.map((r) => {
+              const status = SHARE_STATUS_TAG[shareStatus(r)]
+              return {
+                key: r.period_id,
+                title: <span className="tabular-nums">{`${r.label} 结算期`}</span>,
+                value: <StatusTag tone={status.tone}>{status.label}</StatusTag>,
+                meta: <PeriodAmounts earned={r.earned_fen} paid={r.paid_fen} unpaid={r.unpaid_fen} />,
+                to: can('periods') ? `/periods/${r.period_id}` : undefined,
+              }
+            })}
+            total={
+              periods.length > 1
+                ? { title: `全部 ${formatInteger(totals.count)} 期合计`, meta: <PeriodAmounts earned={totals.earned} paid={totals.paid} unpaid={totals.unpaid} /> }
+                : undefined
+            }
+          />
           {byPeriod && (hidden > 0 || expanded) && periods.length > MEMBER_PERIODS_SHOWN && (
             <div className="border-t border-line px-(--panel-x) py-2">
               <Button size="sm" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>

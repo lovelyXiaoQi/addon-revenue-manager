@@ -60,7 +60,8 @@ func TestTodosSendsAndWorks(t *testing.T) {
 	_ = json.Unmarshal(jsonField(t, raw[0], "entries"), &entries)
 	wantKeys(t, "entry", entries[0], "submission_id", "submission_kind", "operation_id", "op_kind", "listing_id", "component_id",
 		"component_name", "account_id", "account_label", "title", "platform", "at", "urgent", "code", "fields", "valid_until", "count",
-		"master_name", "master_not_attached", "uncertain_create_ids", "related_changed_version_only")
+		"master_name", "master_not_attached", "uncertain_create_ids", "related_changed_version_only",
+		"promotion_id", "item_id", "start_time", "release_at", "application_id")
 	if !strings.Contains(string(entries[0]), `"fields":[]`) || !strings.Contains(string(entries[0]), `"listing_id":null`) {
 		t.Fatalf("空的字段：%s", entries[0])
 	}

@@ -9,6 +9,7 @@ import (
 	"arris/internal/db"
 	"arris/internal/flow"
 	"arris/internal/notify"
+	"arris/internal/promotions"
 	"arris/internal/qqchan"
 )
 
@@ -41,6 +42,7 @@ type AccountService interface {
 	ImportCookieWith(ctx context.Context, id int64, raw string, opts accounts.SwapOptions) (*accounts.Account, error)
 	ClearCredentials(ctx context.Context, id int64) (*accounts.Account, error)
 	Check(ctx context.Context, id int64) (*accounts.Account, error)
+	promotions.Gateway
 }
 
 // SyncService 是拉取调度器（*flow.Syncer）的方法。两个方法都要等这个网易账号手上正在跑的拉取结束才开始

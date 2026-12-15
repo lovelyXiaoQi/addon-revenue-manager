@@ -1,21 +1,22 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useListingFlags } from '@/pages/components/use-listing-flags'
 import { useId, useState } from 'react'
-import type * as React from 'react'
 
 import { componentFlowsQuery } from '@/api/queries/flow'
+import { periodsQuery } from '@/api/queries/periods'
+import { useAccess } from '@/app/access'
+import { DateRangePicker } from '@/components/app/date-picker'
 import { ResponsiveFilters } from '@/components/app/mobile-filters'
 import { useRememberedParams } from '@/components/app/use-remembered-params'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { Day } from '@/types/common'
 
 import {
+  MAX_FLOW_DAYS,
   RANGE_PRESETS,
   accountOptions,
-  checkRange,
   componentOptions,
   type FlowFilter,
   type FlowFilterChange,
@@ -24,83 +25,6 @@ import {
 } from './flow-model'
 
 type RangeChoice = RangePreset | 'custom'
-
-/** 自定义范围：两个日期框和「查看」。按「查看」（或回车）才换，免得输到一半就去查。 */
-function CustomRange({
-  from: initialFrom,
-  to: initialTo,
-  today,
-  onApply,
-}: {
-  from: Day
-  to: Day
-  today: Day
-  onApply: (range: { from: Day; to: Day }) => void
-}) {
-  const [from, setFrom] = useState(initialFrom)
-  const [to, setTo] = useState(initialTo)
-  const [error, setError] = useState<string | null>(null)
-  const fromId = useId()
-  const toId = useId()
-  const errorId = useId()
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault()
-    const problem = checkRange(from, to)
-    setError(problem)
-    if (!problem) onApply({ from, to })
-  }
-
-  return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={fromId} className="sr-only">
-          开始日期
-        </label>
-        <Input
-          id={fromId}
-          type="date"
-          value={from}
-          max={today}
-          onChange={(event) => {
-            setFrom(event.target.value)
-            setError(null)
-          }}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          className="h-[30px] w-[9.5rem] tabular-nums"
-        />
-        <span aria-hidden className="text-sm text-ink3">
-          至
-        </span>
-        <label htmlFor={toId} className="sr-only">
-          结束日期
-        </label>
-        <Input
-          id={toId}
-          type="date"
-          value={to}
-          max={today}
-          onChange={(event) => {
-            setTo(event.target.value)
-            setError(null)
-          }}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          className="h-[30px] w-[9.5rem] tabular-nums"
-        />
-        <Button type="submit" size="sm">
-          查看
-        </Button>
-      </div>
-      {error && (
-        <p id={errorId} role="alert" className="text-xs text-bad">
-          {error}
-        </p>
-      )}
-    </form>
-  )
-}
 
 type FlowToolbarProps = {
   filter: FlowFilter
@@ -122,6 +46,8 @@ export function FlowToolbar({ filter, today, onChange }: FlowToolbarProps) {
   const flags = useListingFlags()
   const components = componentOptions(data, filter.account).filter((c) => !flags.unlisted.has(c.id) || c.id === filter.component)
   const [customOpen, setCustomOpen] = useState(false)
+  const can = useAccess()
+  const periods = useQuery({ ...periodsQuery(), enabled: can('periods') })
   // 本机记住上次的时间范围、账号、组件、平台、排序（搜索词不记，「恢复默认」时一并去掉）
   const memory = useRememberedParams('flow', ['range', 'from', 'to', 'account', 'component', 'platform', 'sort'], ['q'])
   const accountLabelId = useId()
@@ -168,16 +94,22 @@ export function FlowToolbar({ filter, today, onChange }: FlowToolbarProps) {
       </div>
 
       {(customOpen || custom) && (
-        <CustomRange
-          key={`${filter.range.from}_${filter.range.to}`}
-          from={filter.range.from}
-          to={filter.range.to}
-          today={today}
-          onApply={(range) => {
-            setCustomOpen(false)
-            onChange({ range })
-          }}
-        />
+        <div className="flex items-center gap-2">
+          <DateRangePicker
+            from={filter.range.from}
+            to={filter.range.to}
+            today={today}
+            limits={{ max: today, maxDays: MAX_FLOW_DAYS }}
+            periods={periods.data ?? null}
+            label="自定义范围"
+            defaultOpen={customOpen && !custom}
+            onChange={(range) => {
+              if (!range) return
+              setCustomOpen(false)
+              onChange({ range })
+            }}
+          />
+        </div>
       )}
 
       {/* 账号、组件、平台：手机上收进「筛选」弹层（时间范围留在外面） */}

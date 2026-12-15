@@ -68,7 +68,8 @@ import (
 // 0.8.8：--works 作品ID[,…] --works-price（只读，最多 6 件、10 个请求）：改价要看的键照写原值——列表行的状态与预约上架时刻、详情的
 // 定价、折扣（每段的起止与折扣值）、discount_activity_status、is_in_promotion_application、渠道价、名字里含 price / discount /
 // promotion / activity / channel 的顶层键、上架时刻、版本，定价设置的档位表、adjust_price_tip、改价冷却；末尾小结。
-const toolVersion = "0.8.8"
+// 0.9.0：推广位申请记录和资格的只读汇总。
+const toolVersion = "0.9.0"
 
 // 文件都放在数据目录（默认 data，仓库里已被 git 忽略）。
 const (
@@ -244,6 +245,7 @@ func (a *app) cookie(ctx context.Context, args []string) int {
 	marks := fs.Bool("works-marks", false, "")
 	price := fs.Bool("works-price", false, "")
 	incomes := fs.Bool("incomes", false, "")
+	promotions := fs.Bool("promotions", false, "")
 	incomesMonths := fs.Int("incomes-months", incomesDefaultMonths, "")
 	incomesItems := fs.Int("incomes-items", incomesDefaultItems, "")
 	if ok, code := a.parseFlags(fs, joinWorksArg(args)); !ok {
@@ -257,6 +259,20 @@ func (a *app) cookie(ctx context.Context, args []string) int {
 		incomesOptSet = incomesOptSet || f.Name == "incomes-months" || f.Name == "incomes-items"
 	})
 	maxLimit := 200
+	if *promotions {
+		conflict := false
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "data", "cookie-file", "session", "max-requests", "promotions":
+			default:
+				conflict = true
+			}
+		})
+		if conflict {
+			fmt.Fprintln(a.stderr, "--promotions 只能单独核实推广位。")
+			return exitUsage
+		}
+	}
 	if *incomes || incomesOptSet {
 		switch {
 		case !*incomes:
@@ -405,6 +421,9 @@ func (a *app) cookie(ctx context.Context, args []string) int {
 		return code
 	}
 	fmt.Fprintf(a.stderr, "用的是 %s。\n", in.path)
+	if *promotions {
+		return a.promotions(ctx, in, *maxRequests, *dataDir)
+	}
 	if *incomes {
 		fmt.Fprintf(a.stderr, "开始收益预估的核实（只发 GET：结算单列表、账号信息、激励金明细、商品化模组、数据分析概览、作品列表和订单；不读结算单详情，"+
 			"不申请结算）：最近 %d 个月份、最多 %d 件作品，每个请求之间至少隔 1 秒，最多 %d 个请求。报告含收益金额，不要外发。按 Ctrl+C 可以中途停止。\n",
@@ -688,6 +707,8 @@ func (a *app) saveReport(text, dataDir, kind string) int {
 	now := a.now().In(bjtime.Zone)
 	title, note := "", ""
 	switch kind {
+	case "promotions":
+		title, note = "推广位申请与资格", "只读汇总，不含账号、作品名称、编号、文案和素材地址。"
 	case "dup-orders":
 		title, note = "订单号重复的诊断", "本报告不含 Cookie、密码、订单号、买家信息、作品名，可以直接发给开发方。"
 	case "works":
@@ -937,7 +958,7 @@ const usageText = `neprobe：网易开发者平台协议探测工具（一次性
                          每段各取一遍、最后对照；和 --days 只能用一个
     --max-requests 个数  最多发多少个请求，默认 60（5～200）；作品多、时间长时请放大
 
-四、作品与提审的只读核实（只读，只发 GET）
+四、作品、提审与推广位的只读核实（只读，只发 GET）
 
     neprobe --works
     neprobe --works --file-token
@@ -999,6 +1020,14 @@ const usageText = `neprobe：网易开发者平台协议探测工具（一次性
 
   请求数：不加 --file-token 时最多约 2 + 12（详情）+ 2 + 2 + 1 + 1 + 1 + 12（第十节；前面取过的详情不重取）= 33 个；
   加 --file-token 再多 2 ×（3 + 最多 3）= 最多 12 个。
+
+  单独核对推广位
+
+    neprobe --promotions
+    neprobe --promotions --session data/netease-session.json
+
+  核对手机版资源中心的展示周、组件资格、账号限制、近期提示配置，以及手机版和电脑版的普通申请记录。
+  只发 GET，不取上传凭证。报告只含展示日期、资格提示和各项计数。不能和 --works 等步骤合用。
 
 五、收益预估的核实（只读，只发 GET；报告含收益金额，不要外发）
 

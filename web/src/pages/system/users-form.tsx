@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { GuardedDialog } from '@/components/app/unsaved-guard'
+import { DialogStepHeight } from '@/components/motion/dialog-step'
 import { formChanged, useDialogForm } from '@/components/app/use-unsaved-guard'
 import { Input } from '@/components/ui/input'
 import { FIELD_INPUT_CLASS, FormField } from '@/pages/account/form-field'
@@ -318,7 +319,7 @@ function FormStep({ user, draft, setDraft, errors, preview, ctx, pending, proble
           }
         </FormField>
 
-        <details open={draft.nodes.length > 0} className="group rounded-md border border-line">
+        <details open={draft.nodes.length > 0} className="motion-details group rounded-md border border-line">
           <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-ink marker:hidden">
             <span className="mr-1.5 inline-block text-ink3 transition-transform group-open:rotate-90">›</span>
             单独写法
@@ -521,7 +522,14 @@ function FormSteps({ target, ctx, onClose, onBusy }: { target: FormTarget; ctx: 
     onClose()
   }, [created, onClose])
 
-  if (created) return <TempPasswordPanel user={created.user} password={created.password} reason="created" onDone={finishCreate} />
+  // 新建成功后换成临时密码（同一个对话框里，高度也跟着过渡）
+  if (created) {
+    return (
+      <DialogStepHeight step="created">
+        <TempPasswordPanel user={created.user} password={created.password} reason="created" onDone={finishCreate} />
+      </DialogStepHeight>
+    )
+  }
 
   const save = () => {
     if (pending) return
@@ -567,8 +575,9 @@ function FormSteps({ target, ctx, onClose, onBusy }: { target: FormTarget; ctx: 
     else setStep('review')
   }
 
+  let body: React.ReactNode
   if (step === 'review') {
-    return (
+    body = (
       <ReviewStep
         user={user}
         draft={draft}
@@ -583,22 +592,25 @@ function FormSteps({ target, ctx, onClose, onBusy }: { target: FormTarget; ctx: 
         onConfirm={save}
       />
     )
+  } else {
+    body = (
+      <FormStep
+        user={user}
+        draft={draft}
+        setDraft={setDraft}
+        errors={errors}
+        preview={preview}
+        ctx={ctx}
+        pending={pending}
+        problem={problem}
+        onCancel={onClose}
+        onNext={next}
+        saveDirectly={saveDirectly}
+      />
+    )
   }
-  return (
-    <FormStep
-      user={user}
-      draft={draft}
-      setDraft={setDraft}
-      errors={errors}
-      preview={preview}
-      ctx={ctx}
-      pending={pending}
-      problem={problem}
-      onCancel={onClose}
-      onNext={next}
-      saveDirectly={saveDirectly}
-    />
-  )
+  // 填写 ↔ 核对换步时高度平滑过渡，底部按钮跟着走
+  return <DialogStepHeight step={step}>{body}</DialogStepHeight>
 }
 
 /**

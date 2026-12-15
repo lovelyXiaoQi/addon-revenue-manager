@@ -112,7 +112,7 @@ export function DailyPanel({ range, className }: { range: OverviewRange; classNa
       />
       <PanelBody
         aria-busy={switching || undefined}
-        className={cn('pt-4 pb-3 transition-opacity duration-150', switching && 'opacity-60')}
+        className={cn('pt-4 pb-3 transition-opacity duration-(--dur-fast)', switching && 'opacity-60')}
       >
         {query ? (
           <BlockBoundary what="每日净钻石">

@@ -7,17 +7,20 @@ import { errorMessage, isApiError } from '@/api/http'
 import { balancesQuery, membersQuery } from '@/api/queries/members'
 import { paymentKeys, useCreatePayment } from '@/api/queries/payments'
 import { useAccess } from '@/app/access'
+import { DatePicker } from '@/components/app/date-picker'
 import { FormField } from '@/components/app/form-field'
 import { Hint } from '@/components/app/hint'
 import { StatusTag } from '@/components/app/status-tag'
 import { GuardedDialog } from '@/components/app/unsaved-guard'
 import { formChanged, useDialogForm } from '@/components/app/use-unsaved-guard'
+import { DialogStepHeight } from '@/components/motion/dialog-step'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input, UnitInput } from '@/components/ui/input'
+import { UnitInput } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { dayOf } from '@/lib/bjtime'
+import { dayShortcuts } from '@/lib/calendar'
 import { fenToYuanInput, formatFen, formatMonthDay, formatWeekday, formatYuan, parseYuan } from '@/lib/format'
 import type { Balance, Member } from '@/types/members'
 import type { PaymentInput } from '@/types/payments'
@@ -64,6 +67,9 @@ function PaymentForm({ draft, onDraft, errors, members, balances, latest, onNext
   const set = (patch: Partial<PaymentDraft>) => onDraft({ ...draft, ...patch })
   const amount = parseYuan(draft.amount)
   const reversal = amount !== null && amount < 0
+  const today = dayOf(liveNowSeconds())
+  // 原生日期框的 min、max 换成日历里点不了的日子
+  const limits = { min: EARLIEST_PAYMENT_DAY, max: latest }
 
   return (
     <form
@@ -164,14 +170,15 @@ function PaymentForm({ draft, onDraft, errors, members, balances, latest, onNext
 
         <FormField label="打款日期" error={errors.date}>
           {(aria) => (
-            <Input
-              {...aria}
-              type="date"
-              min={EARLIEST_PAYMENT_DAY}
-              max={latest}
+            <DatePicker
+              aria={aria}
               value={draft.date}
-              onChange={(event) => set({ date: event.target.value })}
-              className="w-44 tabular-nums"
+              today={today}
+              limits={limits}
+              shortcuts={dayShortcuts(today, ['today', 'yesterday'], limits)}
+              label="打款日期"
+              className="w-44 justify-start"
+              onChange={(date) => set({ date })}
             />
           )}
         </FormField>
@@ -393,32 +400,30 @@ function PaymentSteps({ defaultMember, onDone }: { defaultMember: number | null;
     )
   }
 
-  if (review) {
-    return (
-      <PaymentReview
-        input={review}
-        member={member}
-        balance={balance}
-        pending={create.isPending}
-        problem={problem}
-        onBack={() => {
-          setProblem(null)
-          setReview(null)
-        }}
-        onConfirm={() => submit(review)}
-        onCheckRecords={() => {
-          void client.invalidateQueries({ queryKey: paymentKeys.all })
-          onDone()
-        }}
-        onRecordAsNew={() => {
-          const next = newRequestId()
-          setRequestId(next)
-          submit(review, next)
-        }}
-      />
-    )
-  }
-  return (
+  // 填写 → 核对：对话框高度平滑过渡，底部按钮跟着走
+  const body = review ? (
+    <PaymentReview
+      input={review}
+      member={member}
+      balance={balance}
+      pending={create.isPending}
+      problem={problem}
+      onBack={() => {
+        setProblem(null)
+        setReview(null)
+      }}
+      onConfirm={() => submit(review)}
+      onCheckRecords={() => {
+        void client.invalidateQueries({ queryKey: paymentKeys.all })
+        onDone()
+      }}
+      onRecordAsNew={() => {
+        const next = newRequestId()
+        setRequestId(next)
+        submit(review, next)
+      }}
+    />
+  ) : (
     <PaymentForm
       draft={draft}
       onDraft={(next) => {
@@ -438,6 +443,7 @@ function PaymentSteps({ defaultMember, onDone }: { defaultMember: number | null;
       }}
     />
   )
+  return <DialogStepHeight step={review ? 'review' : 'form'}>{body}</DialogStepHeight>
 }
 
 type PaymentDialogProps = {

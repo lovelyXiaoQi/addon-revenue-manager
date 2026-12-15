@@ -85,7 +85,7 @@ function AttentionBar({ counts, show, onShow }: { counts: Record<UserFlag, numbe
             type="button"
             aria-pressed={active}
             onClick={() => onShow(active ? 'all' : f)}
-            className={`inline-flex h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors duration-150 ${
+            className={`inline-flex h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors duration-(--dur-fast) ${
               active ? 'border-brandhov bg-brand font-medium text-brandink' : 'border-line2 bg-surf text-ink hover:bg-hover'
             }`}
           >

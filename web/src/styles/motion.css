@@ -1,0 +1,47 @@
+/*
+ * CSS 动效（不用 Motion 的那几类），时长和缓动都用 tokens.css 的令牌；减少动态效果时 base.css 的全局规则把它们压到 0.01ms
+ * （::details-content 这种 * 匹配不到的伪元素在那里单独列了）。
+ *
+ * - 折叠区（components/ui/collapse.tsx 的 CollapsePanel，Base UI 的 Collapsible）：高度过渡 --dur-fast，写在组件里；
+ *   原生的 <details> 加 motion-details 类：展开、收起时内容区高度过渡（::details-content 加 interpolate-size，浏览器不支持时照旧直接出现）。
+ * - 轮询带来的变化：整行底色从 --sel 渐隐（motion-highlight，--dur-highlight）；数字变化：底色从 --flash 渐隐（motion-flash，
+ *   --dur-flash）。都只变底色，不位移。挂载时就有这两个类会闪一次（新加的那一行；写成 motion-safe:motion-highlight，减少
+ *   动态效果时连一帧也不露）；数据变了要再闪用 components/motion 的
+ *   useHighlightOnChange（读同一组令牌，自己判断减少动态效果）。
+ */
+@keyframes motion-highlight {
+  from {
+    background-color: var(--sel);
+  }
+}
+
+@keyframes motion-flash {
+  from {
+    background-color: var(--flash);
+  }
+}
+
+@utility motion-highlight {
+  animation: motion-highlight var(--dur-highlight) var(--ease-exit) 1;
+}
+
+@utility motion-flash {
+  animation: motion-flash var(--dur-flash) var(--ease-exit) 1;
+}
+
+/* 原生 <details> 的展开、收起：给 <details> 加这个类（推广位、作品面板 work-panel.tsx 里的这一批没加）。不支持 ::details-content 的浏览器照旧直接出现 */
+@utility motion-details {
+  interpolate-size: allow-keywords;
+
+  &::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size var(--dur-fast) var(--ease-enter),
+      content-visibility var(--dur-fast) allow-discrete;
+  }
+
+  &[open]::details-content {
+    block-size: auto;
+  }
+}

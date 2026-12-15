@@ -81,7 +81,9 @@ export function JobsPanel({
           const range = jobRangeText(f.job)
           const summary = jobSummary(f.job)
           return (
-            <li key={f.key} className="flex flex-col items-start gap-1 border-b border-line px-(--panel-x) py-2 last:border-b-0">
+            // 轮询发现结束了才出现：出现时整行底色闪一次。只在 motion-safe 下挂：减少动态效果时 base.css 只把动画压到 0.01ms，
+            // 还会露出一帧起始的底色
+            <li key={f.key} className="motion-safe:motion-highlight flex flex-col items-start gap-1 border-b border-line px-(--panel-x) py-2 last:border-b-0">
               <span className="flex w-full flex-wrap items-center gap-2">
                 <StatusTag tone={f.tone}>{RESULT_TAG[f.tone]}</StatusTag>
                 <span className="font-medium text-ink">{f.scope}</span>

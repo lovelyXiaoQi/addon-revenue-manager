@@ -174,7 +174,7 @@ describe('resolveWith（对照服务端登记表）', () => {
   })
 
   test('数据范围族由登记表推出', () => {
-    assert.deepEqual(scopedFamiliesOf(GO_KEYS).toSorted(), ['balance.view', 'income.view', 'payments.view', 'uploads.view'])
+    assert.deepEqual(scopedFamiliesOf(GO_KEYS).toSorted(), ['balance.view', 'income.view', 'payments.view', 'promotions.materials', 'uploads.view'])
     assert.deepEqual(scopedFamiliesOf(['a.own', 'b.own', 'b.all']), ['b'])
   })
 })

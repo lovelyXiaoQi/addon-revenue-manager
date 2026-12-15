@@ -2,8 +2,8 @@ import { Check, Copy, Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type * as React from 'react'
 
-import { errorMessage } from '@/api/http'
 import { clientDownloadHref, useClientRelease } from '@/api/queries/client'
+import { BlockError } from '@/components/app/block-boundary'
 import { StateLine } from '@/components/app/empty-state'
 import { Panel, PanelHeader } from '@/components/app/panel'
 import { StatusTag } from '@/components/app/status-tag'
@@ -132,16 +132,7 @@ export function ClientPanel() {
   if (release.isPending) body = <StateLine kind="loading">正在读取命令行工具…</StateLine>
   else if (release.isError) {
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => void release.refetch()}>
-            重试
-          </Button>
-        }
-      >
-        {errorMessage(release.error, '读取失败')}
-      </StateLine>
+      <BlockError what="命令行工具" error={release.error} onRetry={() => void release.refetch()} retrying={release.isFetching} />
     )
   } else if (release.data.files.length === 0) body = <StateLine>这一版没有带命令行工具</StateLine>
   else {

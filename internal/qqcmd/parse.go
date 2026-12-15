@@ -16,6 +16,7 @@ const (
 	KindToday   Kind = "today"   // 今日流水
 	KindPeriod  Kind = "period"  // 本期流水
 	KindFlow    Kind = "flow"    // 流水 [时间] [按天]（第二版）
+	KindAccount Kind = "account" // 账号流水 <网易账号> [时间] [按天]
 	KindItem    Kind = "item"    // 组件流水 <组件> [时间] [按天]
 	KindRank    Kind = "rank"    // 排行 [时间] [前N] [按单数]（第二版）
 	KindWorks   Kind = "works"   // 作品状态 [组件 | 状态词]（第二版）
@@ -42,8 +43,9 @@ type Command struct {
 	Kind Kind
 	// Component 是组件流水、作品状态要看的组件：名字、平台内部的组件编号（可以带 #）或 19 位作品 ID，连续的空白已合成一个空格。
 	Component string
-	Span      Span   // 流水、组件流水、排行的时间段；流水、组件流水空 = 今天，排行空 = 本期（没有本期时本月）
-	Daily     bool   // 流水、组件流水：按天列出（最多 MaxDailyDays 天）
+	Account   string // 账号流水：平台里的网易账号名或 #编号，仅在本地匹配
+	Span      Span   // 各类流水空 = 今天，排行空 = 本期（没有本期时本月）
+	Daily     bool   // 各类流水：按天列出（最多 MaxDailyDays 天）
 	Top       int    // 排行：前几名；0 = DefaultTop
 	By        string // 排行：RankByNet、RankByOrders
 	Status    string // 作品状态：问的那一种状态（网易状态原文，见 worksLabels）；空 = 问总体或问组件
@@ -68,10 +70,12 @@ type Parsed struct {
 
 // 参数不对时回的短句：写明该怎么发（见 reply.go 开头；第二版的时间、排行的几句在 reply.go）。
 const (
+	ProblemNoAccount     = "缺少网易账号，发「账号流水 账号名」或「账号流水 #编号」"
+	ProblemLongAccount   = "账号名过长（最多 32 个字），可以改发「账号流水 #编号」"
 	ProblemNoComponent   = "缺少组件，发「组件流水 组件名」或「组件流水 #编号」"
 	ProblemLongComponent = "组件名过长（最多 64 个字），可以改发「组件流水 #编号」"
 	ProblemExtraArgs     = "参数过多，指令后面多了内容；发「帮助」看能用的指令"
-	ProblemQuote         = "引号不成对，组件名两边的引号要配对"
+	ProblemQuote         = "引号不成对，名称两边的引号要配对"
 	ProblemNoCode        = "缺少绑定码。" + BindSteps
 	ProblemBadCode       = "绑定码是 8 位数字，发「绑定 12345678」这样的一句；码在平台网页「设置 · 工具」的「QQ 绑定」里生成"
 )
@@ -80,7 +84,7 @@ const (
 const (
 	maxTextRunes      = 500 // 正文再长就不当指令看（群里贴进来的长段文字）
 	maxComponentRunes = 64  // 组件名
-	maxSpanTokens     = 6   // 组件流水末尾最多几个词拼成时间（"最近 7 天"、"12-01 到 12-10"）
+	maxSpanTokens     = 6   // 组件流水、账号流水末尾最多几个词拼成时间（"最近 7 天"、"12-01 到 12-10"）
 )
 
 // words 是固定字典：去掉开头的 / 之后的第一个词（英文不分大小写）。只读。
@@ -88,6 +92,7 @@ var words = map[string]Kind{
 	"今日流水": KindToday, "今天流水": KindToday, "当天流水": KindToday, "today": KindToday,
 	"本期流水": KindPeriod, "period": KindPeriod,
 	"流水": KindFlow, "flow": KindFlow,
+	"账号流水": KindAccount, "account": KindAccount,
 	"组件流水": KindItem, "item": KindItem,
 	"排行": KindRank, "排行榜": KindRank, "rank": KindRank,
 	"作品状态": KindWorks, "works": KindWorks,
@@ -102,7 +107,7 @@ var words = map[string]Kind{
 var glued = []struct {
 	word string
 	kind Kind
-}{{"组件流水", KindItem}, {"绑定", KindBind}}
+}{{"组件流水", KindItem}, {"账号流水", KindAccount}, {"绑定", KindBind}}
 
 // quotes 是引号：开引号 → 可以收尾的引号。组件名用它保留空格。单引号不算（英文名里的撇号）。
 var quotes = map[rune]string{'"': `"`, '＂': "＂", '“': "”“", '「': "」", '『': "』"}
@@ -244,10 +249,7 @@ func Parse(text string, today bjtime.Day) Parsed {
 			}
 			cmd.Span = sp
 		}
-	case KindItem:
-		if len(args) == 0 {
-			return bad(ProblemNoComponent)
-		}
+	case KindItem, KindAccount:
 		o, rest, problem := takeOptions(args)
 		switch {
 		case problem != "":
@@ -255,6 +257,9 @@ func Parse(text string, today bjtime.Day) Parsed {
 		case o.top || o.by:
 			return bad(ProblemExtraArgs)
 		case len(rest) == 0:
+			if kind == KindAccount {
+				return bad(ProblemNoAccount)
+			}
 			return bad(ProblemNoComponent)
 		}
 		nameToks, sp, problem := splitSpan(rest, today)
@@ -265,7 +270,12 @@ func Parse(text string, today bjtime.Day) Parsed {
 		if problem != "" {
 			return bad(problem)
 		}
-		cmd = Command{Kind: KindItem, Component: name, Span: sp, Daily: o.daily}
+		cmd = Command{Kind: kind, Span: sp, Daily: o.daily}
+		if kind == KindAccount {
+			cmd.Account = name
+		} else {
+			cmd.Component = name
+		}
 	case KindWorks:
 		if len(args) > 0 {
 			if len(args) == 1 && !args[0].quoted {
@@ -295,7 +305,7 @@ func Parse(text string, today bjtime.Day) Parsed {
 	return Parsed{Status: Recognized, Command: cmd}
 }
 
-// splitSpan 把组件流水的参数拆成组件名和末尾的时间：末尾最多 maxSpanTokens 个没加引号的词拼起来是时间写法的，取最长的那一段
+// splitSpan 把组件流水、账号流水的参数拆成名称和末尾的时间：末尾最多 maxSpanTokens 个没加引号的词拼起来是时间写法的，取最长的那一段
 // （"月光 工坊 本期" → 月光 工坊 + 本期；"雨后 最近 7 天" → 雨后 + 最近7天）。至少留一个词当组件名（"组件流水 本期" 是叫
 // "本期"的组件）。末尾像时间、但天数超过上限之类的，回那一句。
 func splitSpan(args []token, today bjtime.Day) ([]token, Span, string) {
@@ -323,7 +333,7 @@ func splitSpan(args []token, today bjtime.Day) ([]token, Span, string) {
 	return args, "", ""
 }
 
-// joinName 把组件名的词拼起来：只有一个词时就是它；没加引号、带空格的名字拼回去（匹配时空白都合成一个空格）；加了引号的只能有一个。
+// joinName 把名称的词拼起来：只有一个词时就是它；没加引号、带空格的名字拼回去（匹配时空白都合成一个空格）；加了引号的只能有一个。
 func joinName(args []token) (string, string) {
 	if len(args) == 1 {
 		return args[0].text, ""
@@ -343,7 +353,7 @@ func check(c Command) (Command, string) {
 	switch c.Kind {
 	case KindToday, KindPeriod, KindPending, KindSync, KindHelp:
 		return Command{Kind: c.Kind}, ""
-	case KindFlow, KindItem:
+	case KindFlow, KindAccount, KindItem:
 		sp, ok := CheckSpan(string(c.Span))
 		if !ok {
 			return c, ProblemBadSpan
@@ -352,7 +362,16 @@ func check(c Command) (Command, string) {
 			sp = SpanToday
 		}
 		out := Command{Kind: c.Kind, Span: sp, Daily: c.Daily}
-		if c.Kind == KindItem {
+		switch c.Kind {
+		case KindAccount:
+			out.Account = normalizeName(c.Account)
+			if out.Account == "" {
+				return c, ProblemNoAccount
+			}
+			if utf8.RuneCountInString(out.Account) > maxNameRunes {
+				return c, ProblemLongAccount
+			}
+		case KindItem:
 			name, problem := checkName(c.Component)
 			if problem != "" {
 				return c, problem
@@ -394,9 +413,9 @@ func check(c Command) (Command, string) {
 	return c, ProblemExtraArgs
 }
 
-// Valid 是给识别器（和抽测命令）用的 check：参数合规则时返回规整过的指令和真。绑定不算合规则（识别器不受理绑定）。
+// Valid 是给识别器（和抽测命令）用的 check。绑定码和网易账号名只由本地字典处理。
 func Valid(c Command) (Command, bool) {
-	if c.Kind == KindBind {
+	if c.Kind == KindBind || c.Kind == KindAccount {
 		return Command{}, false
 	}
 	out, problem := check(c)

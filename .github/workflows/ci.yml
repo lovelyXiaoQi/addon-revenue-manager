@@ -24,6 +24,10 @@ env:
   # 只用 setup-go 按 go.mod 装的那一版，不让 go 命令自己换工具链
   GOTOOLCHAIN: local
 
+# 轻量模式：仓库变量 CI_PROFILE 是 light（不分大小写）时，只跑后端、前端、脚本三项；竞态检测、出包、链路测试这几项重活
+# 跳过（算 skipped，整次运行的结论照样是 success）。没设这个变量时 vars.CI_PROFILE 是空串，跑全套：fork 出去的仓库默认也是全套。
+# 被 release.yml 调用时（workflow_call，同一个仓库里的文件）vars 是这个仓库的变量，和直接推送时一样。
+
 jobs:
   backend:
     name: 后端
@@ -60,6 +64,8 @@ jobs:
     # 竞态检测下纯 Go 的 SQLite 慢几十倍，一个任务跑全部包要一个多小时（2026-12-10 那次 60 分钟被取消，接口包 30 分钟没跑完）：
     # 拆成五份并行跑。接口包单独两份；其余按竞态检测下的用时分三份，最后一份是 go list 的全部包减去前面写明的，新加的包落进它
     name: 后端（竞态检测：${{ matrix.name }}）
+    # 重活：轻量模式下整个跳过（五份一起）
+    if: vars.CI_PROFILE != 'light'
     runs-on: ubuntu-26.04
     # 估计每份十来分钟（见下面各份的注释），留三倍余量
     timeout-minutes: 45
@@ -176,6 +182,8 @@ jobs:
 
   package:
     name: 出包
+    # 重活：轻量模式下跳过
+    if: vars.CI_PROFILE != 'light'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -287,6 +295,8 @@ jobs:
   chain:
     name: 链路测试
     needs: package
+    # 重活：轻量模式下跳过。没写状态函数，GitHub 默认再加上 success()：出包跳过或失败时这里也跳过（skipped，不算失败）
+    if: vars.CI_PROFILE != 'light'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:

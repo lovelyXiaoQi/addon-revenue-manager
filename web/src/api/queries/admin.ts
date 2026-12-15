@@ -35,6 +35,7 @@ import { membersQuery } from '@/api/queries/members'
 import type {
   AdminRole,
   AdminUser,
+  AuditItem,
   AuditQuery,
   ComponentOption,
   CreateRoleInput,
@@ -125,8 +126,40 @@ export const auditQuery = (filter: AuditFilterKey) =>
 /**
  * 审计日志，按页往下加载（「加载更早的记录」）。不挂起：换筛选条件时先留着上一份列表（淡一点），新的到了再换。
  */
-export function useAuditLog(filter: AuditFilterKey) {
-  return useInfiniteQuery({ ...auditQuery(filter), placeholderData: keepPreviousData })
+export function useAuditLog(filter: AuditFilterKey, enabled = true) {
+  return useInfiniteQuery({ ...auditQuery(filter), placeholderData: keepPreviousData, enabled })
+}
+
+/** 按别的先后排时，符合条件的超过这么多条就不取（要先缩小时间段或加条件）。 */
+export const AUDIT_SORT_MAX = 2000
+
+/** 取回全部时一次要多少条（audit.MaxLimit）。 */
+const AUDIT_CHUNK = 200
+
+/**
+ * 符合条件的全部审计记录（按时间倒序以外的先后看时用）。一次要 200 条，翻到底为止；超过 AUDIT_SORT_MAX 条时只取第一次，
+ * complete 为假（页面不排，提示缩小条件）。
+ */
+export function useAuditEverything(filter: AuditFilterKey, enabled: boolean) {
+  return useQuery({
+    queryKey: [...adminKeys.audit(filter), 'everything'] as const,
+    queryFn: async ({ signal }): Promise<{ items: AuditItem[]; total: number; complete: boolean }> => {
+      const items: AuditItem[] = []
+      let before: number | null = null
+      for (;;) {
+        const query: AuditQuery = { ...filter, limit: AUDIT_CHUNK }
+        if (before !== null) query.before_id = before
+        const page = await fetchAuditPage(query, { signal })
+        if (page.total > AUDIT_SORT_MAX) return { items: [], total: page.total, complete: false }
+        items.push(...page.items)
+        before = page.next_before_id
+        if (before === null) return { items, total: page.total, complete: true }
+      }
+    },
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    enabled,
+  })
 }
 
 // ───────────────────────── 写操作 ─────────────────────────

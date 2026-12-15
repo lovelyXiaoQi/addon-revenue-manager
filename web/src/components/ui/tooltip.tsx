@@ -38,7 +38,7 @@ function TooltipContent({
           data-slot="tooltip-content"
           className={cn(
             tooltipSurfaceClassName,
-            'max-w-xs origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-instant:transition-none data-starting-style:scale-[0.98] data-starting-style:opacity-0',
+            'max-w-xs origin-(--transform-origin) transition-[opacity,scale] duration-(--dur-fast) ease-(--ease-enter) data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-instant:transition-none data-starting-style:scale-[0.98] data-starting-style:opacity-0',
             className,
           )}
           {...props}

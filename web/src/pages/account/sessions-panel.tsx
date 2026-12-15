@@ -3,9 +3,10 @@ import type * as React from 'react'
 import { toast } from 'sonner'
 
 import { liveNowSeconds } from '@/api/clock'
-import { errorMessage, goToLogin, isApiError } from '@/api/http'
+import { errorMessage, goToLogin } from '@/api/http'
 import { useRevokeOtherSessions, useRevokeSession, useSessions } from '@/api/queries/auth'
 import { usesBackendAuth } from '@/api/sample'
+import { BlockError } from '@/components/app/block-boundary'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { StateLine } from '@/components/app/empty-state'
 import { Panel, PanelHeader } from '@/components/app/panel'
@@ -59,18 +60,8 @@ export function SessionsPanel() {
   if (sessions.isPending) {
     body = <StateLine kind="loading">正在读取登录会话…</StateLine>
   } else if (sessions.isError) {
-    const code = isApiError(sessions.error) ? sessions.error.code : ''
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => sessions.refetch()} loading={sessions.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        读取登录会话失败{code ? `（${code}）` : ''}
-      </StateLine>
+      <BlockError what="登录会话" error={sessions.error} onRetry={() => void sessions.refetch()} retrying={sessions.isFetching} />
     )
   } else {
     // 同一时刻的按编号排，顺序稳定

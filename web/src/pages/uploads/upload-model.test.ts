@@ -27,6 +27,8 @@ import {
   noteLabel,
   noteRule,
   readListView,
+  uploadCard,
+  uploadFilterChips,
   REVIEW_LABEL,
   reviewRound,
   withUploadedFile,
@@ -331,5 +333,28 @@ describe('上传：资料接上网易配置之后', () => {
     assert.equal(listingStatusLabel('reject'), '审核未通过')
     assert.equal(listingStatusLabel('online'), '已上架')
     assert.equal(listingStatusLabel('weird'), 'weird')
+  })
+})
+
+describe('上传：手机上的列表', () => {
+  const base = { id: 58, kind: 'new' as const, title: '示例作品', component_name: '', account_label: '账号 2', platform: 'pe' as const }
+
+  test('第一行作品名，第二行编号、账号 · 平台、种类', () => {
+    assert.deepEqual(uploadCard(base), { title: '示例作品', untitled: false, meta: ['#58', '账号 2 · PE', '新建'] })
+  })
+
+  test('没填作品名的写「未填作品名」并标出来；更新的另带不同名的组件', () => {
+    assert.deepEqual(uploadCard({ ...base, title: '' }), { title: '未填作品名', untitled: true, meta: ['#58', '账号 2 · PE', '新建'] })
+    assert.deepEqual(uploadCard({ ...base, kind: 'update', platform: 'pc', component_name: '示例组件' }).meta, ['#58', '账号 2 · PC', '更新', '示例组件'])
+    assert.deepEqual(uploadCard({ ...base, kind: 'update', component_name: '示例作品' }).meta, ['#58', '账号 2 · PE', '更新'])
+  })
+
+  test('筛选弹层收起后的小标签：状态、只看我的（看不了全部的人没有「只看我的」）', () => {
+    assert.deepEqual(uploadFilterChips({ state: '', mine: false }, true), [])
+    assert.deepEqual(uploadFilterChips({ state: 'failed', mine: true }, true), [
+      { label: '发送失败', keys: ['state'] },
+      { label: '只看我的', keys: ['mine'] },
+    ])
+    assert.deepEqual(uploadFilterChips({ state: '', mine: true }, false), [])
   })
 })

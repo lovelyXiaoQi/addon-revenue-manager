@@ -34,6 +34,11 @@ func TestRegistryMatchesTheAgreedTable(t *testing.T) {
 		{"uploads.review", "审批提交", "上传", true},
 		{"uploads.review.own", "批准自己的提交", "上传", true},
 		{"works.operate", "提审、撤回、自测、上架、预约上架、改价", "上传", true},
+		{"promotions.view", "查看各网易账号的推广位申请记录、资格和排期预演", "上传", false},
+		{"promotions.materials.own", "维护自己负责的组件推广素材", "上传", false},
+		{"promotions.materials.all", "维护全部推广素材和账号预演规则", "上传", false},
+		{"promotions.apply", "核对图文、上传并申请单件推广位", "上传", true},
+		{"promotions.schedule", "授权、暂停每周自动申请推广位", "上传", true},
 		{"sync.manage", "设置拉取计划、手动拉取流水", "系统", true},
 		{"settings.netease", "管理网易开发者账号", "系统", true},
 		{"settings.notify", "设置通知渠道，查看和重发通知", "系统", true},
@@ -105,7 +110,7 @@ func TestGroupsKeepRegistryOrder(t *testing.T) {
 }
 
 func TestScopedFamilies(t *testing.T) {
-	want := []string{"balance.view", "income.view", "payments.view", "uploads.view"}
+	want := []string{"balance.view", "income.view", "payments.view", "promotions.materials", "uploads.view"}
 	if got := ScopedFamilies(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ScopedFamilies() = %v, want %v", got, want)
 	}
@@ -332,7 +337,7 @@ func TestRequires2FA(t *testing.T) {
 		t.Fatal("全部权限需要两步验证")
 	}
 	if Requires2FA(set("*", "-payments.manage", "-income.manage", "-members.manage", "-items.manage",
-		"-uploads.review", "-uploads.review.own", "-works.operate", "-sync.*", "-settings.*", "-admin.*")) {
+		"-uploads.review", "-uploads.review.own", "-works.operate", "-promotions.apply", "-promotions.schedule", "-sync.*", "-settings.*", "-admin.*")) {
 		t.Fatal("去掉所有敏感节点后不应再要求两步验证")
 	}
 }

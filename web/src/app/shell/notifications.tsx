@@ -8,7 +8,7 @@ import { todosQuery } from '@/api/queries/overview'
 import { StateLine } from '@/components/app/empty-state'
 import { IconBell } from '@/components/app/icons'
 import { TodoList } from '@/components/app/todo-list'
-import { isStopTodo, urgentFirst } from '@/components/app/todo-model'
+import { isGroupTodo, urgentFirst } from '@/components/app/todo-model'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 
@@ -18,8 +18,8 @@ export function NotificationsButton() {
   const { data, isPending } = useQuery(todosQuery())
   const todos = data ? urgentFirst(data) : undefined
   const count = todos?.length ?? 0
-  // 有要紧的（发送结果不明、未了结的新建、作品操作结果不明、副包缺失、回执快过期）时小点是红的
-  const urgent = todos?.some((t) => isStopTodo(t) && t.urgent) ?? false
+  // 有要紧的（发送结果不明、未了结的新建、作品操作结果不明、副包缺失、回执快过期；推广位的等待二次确认、确认已过期、结果不明）时小点是红的
+  const urgent = todos?.some((t) => isGroupTodo(t) && t.urgent) ?? false
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

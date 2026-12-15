@@ -48,6 +48,13 @@ func TestDeleteReferencesAreClassified(t *testing.T) {
 		"work_operations.started_by -> users":    "SET NULL", // 作品操作的发起人：started_by_deleted（发起只能由人）
 		"work_operations.confirmed_by -> users":  "SET NULL", // 确认排队的人：confirmed_at 有、confirmed_by 空就是账号已删除
 		"work_operations.resolved_by -> users":   "SET NULL", // 定结论的人：resolved_at 有、resolved_by 空就是账号已删除
+		// 推广素材归组件、预演规则归网易账号。保留历史版本和设置，编辑者只在审计中显示。
+		"promotion_materials.updated_by -> users": "SET NULL",
+		"promotion_rules.updated_by -> users":     "SET NULL",
+		// 删除操作者后保留网易回执、占位和操作审计。
+		"promotion_applications.started_by -> users":   "SET NULL",
+		"promotion_applications.confirmed_by -> users": "SET NULL",
+		"promotion_schedules.approved_by -> users":     "SET NULL", // 授权人消失后调度停止
 		// 成员：账目上的硬引用，删除前挡住（409 member_in_use 的 shares、earned、payments）。
 		"payments.member_id -> members":      "NO ACTION",
 		"period_shares.member_id -> members": "NO ACTION",

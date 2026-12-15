@@ -5,12 +5,14 @@ import { useSearchParams } from 'react-router'
 import { liveNowSeconds } from '@/api/clock'
 import { RUNS_MAX, RUNS_PAGE, syncRunsQuery } from '@/api/queries/sync'
 import { StateLine } from '@/components/app/empty-state'
+import { MobileList } from '@/components/app/mobile-list'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
 import { parseSort, sameSort } from '@/components/app/sort'
 import { SortBar, SortHead } from '@/components/app/sort-head'
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
 import { useTableSort } from '@/components/app/use-table-sort'
+import { useHighlightOnChange } from '@/components/motion/highlight'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -44,63 +46,97 @@ function RunError({ run }: { run: SyncRun }) {
   return <span className="text-bad">{run.error}</span>
 }
 
+/** 一条拉取记录。轮询带来的结果变化（进行中 → 成功、失败）整行底色闪一次。 */
+function RunRow({ run, ctx, now }: { run: SyncRun; ctx: RunsContext; now: UnixSeconds }) {
+  const outcome = runOutcome(run)
+  const requester = runRequester(run, ctx.meId)
+  const ref = useHighlightOnChange<HTMLTableRowElement>(outcome.label)
+  return (
+    <TableRow ref={ref}>
+      <TableRowHeader className="font-normal tabular-nums">
+        <Stamp at={run.started_at} now={now} />
+      </TableRowHeader>
+      <TableCell className={`text-ink2 tabular-nums ${WIDE}`}>{runDuration(run, now)}</TableCell>
+      <TableCell>{runKindLabel(run.kind)}</TableCell>
+      <TableCell className="text-ink2">{run.account_id === null ? '全部' : ctx.accountLabel(run.account_id)}</TableCell>
+      <TableCell className={`${requester === DELETED_ACCOUNT ? 'text-ink3' : 'text-ink2'} ${WIDE}`}>{requester}</TableCell>
+      <TableCell>
+        <StatusTag tone={outcome.tone}>{outcome.label}</StatusTag>
+      </TableCell>
+      <TableCell className="max-w-[24rem] min-w-[10rem] py-1.5 whitespace-normal break-words">
+        <RunError run={run} />
+      </TableCell>
+    </TableRow>
+  )
+}
+
 function RunsTable({ runs: list, ctx, now }: { runs: readonly SyncRun[]; ctx: RunsContext; now: UnixSeconds }) {
   const sort = useTableSort('runs_sort', RUN_COLUMNS, { key: 'started', dir: 'desc' })
   const runs = sort.apply(list, (run, key) => runSortValue(run, key, { label: ctx.accountLabel, meId: ctx.meId, now }), (run) => run.id)
+  const labels = { started: '开始', duration: '用时', kind: '种类', account: '网易账号', requester: '发起人', outcome: '结果', error: '错误' }
   return (
     <>
-      <SortBar by={sort} labels={{ started: '开始', duration: '用时', kind: '种类', account: '网易账号', requester: '发起人', outcome: '结果', error: '错误' }} />
-      <Table density="compact" stickyHeader={runs.length > 20} stickyFirst>
-        <TableCaption>拉取记录</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <SortHead by={sort} col="started">
-              开始
-            </SortHead>
-            <SortHead by={sort} col="duration" className={WIDE}>
-              用时
-            </SortHead>
-            <SortHead by={sort} col="kind">
-              种类
-            </SortHead>
-            <SortHead by={sort} col="account">
-              网易账号
-            </SortHead>
-            <SortHead by={sort} col="requester" className={WIDE}>
-              发起人
-            </SortHead>
-            <SortHead by={sort} col="outcome">
-              结果
-            </SortHead>
-            <SortHead by={sort} col="error">
-              错误
-            </SortHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {runs.map((run) => {
-            const outcome = runOutcome(run)
-            const requester = runRequester(run, ctx.meId)
-            return (
-              <TableRow key={run.id}>
-                <TableRowHeader className="font-normal tabular-nums">
-                  <Stamp at={run.started_at} now={now} />
-                </TableRowHeader>
-                <TableCell className={`text-ink2 tabular-nums ${WIDE}`}>{runDuration(run, now)}</TableCell>
-                <TableCell>{runKindLabel(run.kind)}</TableCell>
-                <TableCell className="text-ink2">{run.account_id === null ? '全部' : ctx.accountLabel(run.account_id)}</TableCell>
-                <TableCell className={`${requester === DELETED_ACCOUNT ? 'text-ink3' : 'text-ink2'} ${WIDE}`}>{requester}</TableCell>
-                <TableCell>
-                  <StatusTag tone={outcome.tone}>{outcome.label}</StatusTag>
-                </TableCell>
-                <TableCell className="max-w-[24rem] min-w-[10rem] py-1.5 whitespace-normal break-words">
-                  <RunError run={run} />
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+      <div className="max-sm:hidden">
+        <SortBar by={sort} labels={labels} />
+        <Table density="compact" stickyHeader={runs.length > 20} stickyFirst>
+          <TableCaption>拉取记录</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <SortHead by={sort} col="started">
+                开始
+              </SortHead>
+              <SortHead by={sort} col="duration" className={WIDE}>
+                用时
+              </SortHead>
+              <SortHead by={sort} col="kind">
+                种类
+              </SortHead>
+              <SortHead by={sort} col="account">
+                网易账号
+              </SortHead>
+              <SortHead by={sort} col="requester" className={WIDE}>
+                发起人
+              </SortHead>
+              <SortHead by={sort} col="outcome">
+                结果
+              </SortHead>
+              <SortHead by={sort} col="error">
+                错误
+              </SortHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {runs.map((run) => (
+              <RunRow key={run.id} run={run} ctx={ctx} now={now} />
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <SortBar mode="always" by={sort} labels={labels} className="sm:hidden" />
+      <MobileList
+        label="拉取记录"
+        items={runs.map((run) => {
+          const outcome = runOutcome(run)
+          return {
+            key: run.id,
+            title: (
+              <span className="font-normal">
+                {`${runKindLabel(run.kind)} · ${run.account_id === null ? '全部' : ctx.accountLabel(run.account_id)}`}
+              </span>
+            ),
+            value: <StatusTag tone={outcome.tone}>{outcome.label}</StatusTag>,
+            meta: (
+              <>
+                <Stamp at={run.started_at} now={now} />
+                <span className="tabular-nums">{runDuration(run, now)}</span>
+                <span>{runRequester(run, ctx.meId)}</span>
+                {run.error && <RunError run={run} />}
+              </>
+            ),
+            changed: outcome.label,
+          }
+        })}
+      />
     </>
   )
 }

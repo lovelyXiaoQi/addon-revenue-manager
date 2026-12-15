@@ -9,6 +9,8 @@ import { useDeleteSubmissionFile } from '@/api/queries/submissions'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { Panel, PanelHeader } from '@/components/app/panel'
 import { StatusTag } from '@/components/app/status-tag'
+import { AnimatedRow, AnimatedRows } from '@/components/motion/list'
+import { useUserListChanges, type UserListChanges } from '@/components/motion/list-changes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -137,7 +139,7 @@ function PackageContents({ facts, open }: { facts: FileFacts; open: boolean }) {
         </ul>
       )}
       {facts.files.length > 0 && (
-        <details open={open} className="group min-w-0 rounded-md border border-line">
+        <details open={open} className="motion-details group min-w-0 rounded-md border border-line">
           <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs text-ink2 select-none hover:bg-hover">
             <span>包内文件</span>
             <span className="tabular-nums text-ink3">
@@ -286,6 +288,8 @@ type SlotProps = {
   editable: boolean
   uploads: Uploads
   onDelete: (file: SubmissionFile) => void
+  /** 亲手传上来的文件进场高亮一次，亲手删掉的淡出收起（useUserListChanges）。 */
+  changes: UserListChanges<number>
   className?: string
 }
 
@@ -319,6 +323,7 @@ function FileSlot({
   editable,
   uploads,
   onDelete,
+  changes,
   className,
 }: SlotProps) {
   const key = slotKey(role, slot)
@@ -328,7 +333,8 @@ function FileSlot({
   const [over, setOver] = useState(false)
   const pick = () => inputRef.current?.click()
   const take = (picked: File | undefined) => {
-    if (picked) uploads.start(key, role, slot, picked)
+    // 传完的那一个在详情里出现之前就记下，进场时高亮
+    if (picked) uploads.start(key, role, slot, picked, (uploaded) => changes.expectAdded(uploaded.id))
   }
   const running = item !== undefined && (item.state === 'queued' || item.state === 'active' || item.state === 'interrupted')
   const failed = item !== undefined && (item.state === 'rejected' || item.state === 'failed')
@@ -373,49 +379,51 @@ function FileSlot({
 
       {running && <UploadProgress item={item} onCancel={() => uploads.cancel(key)} onResume={() => uploads.resume(key)} />}
 
-      {!running && file && (
-        <>
-          {mark && <p className="rounded-md bg-warnbg px-2.5 py-1.5 text-sm text-warn">{mark}</p>}
-          {current ? (
-            <WithCurrent current={current}>
+      <AnimatedRows removed={changes.removed}>
+        {!running && file && (
+          <AnimatedRow as="div" key={file.id} rowKey={file.id} fresh={changes.isFresh(file.id)} className="flex flex-col gap-2 rounded-sm">
+            {mark && <p className="rounded-md bg-warnbg px-2.5 py-1.5 text-sm text-warn">{mark}</p>}
+            {current ? (
+              <WithCurrent current={current}>
+                <FilePreview file={file} submissionId={submissionId} posterUrl={posterUrl} expanded={!editable} />
+              </WithCurrent>
+            ) : (
               <FilePreview file={file} submissionId={submissionId} posterUrl={posterUrl} expanded={!editable} />
-            </WithCurrent>
-          ) : (
-            <FilePreview file={file} submissionId={submissionId} posterUrl={posterUrl} expanded={!editable} />
-          )}
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate text-sm text-ink" title={file.name}>
-                {file.name}
-              </span>
-              <span className="text-xs text-ink3 tabular-nums">{[formatBytes(file.size), factsLine(role, fileFacts(file.meta))].filter(Boolean).join(' · ')}</span>
-            </div>
-            <span className="flex items-center gap-1.5">
-              {file.purged_at !== null ? (
-                <StatusTag tone="neutral">已清理</StatusTag>
-              ) : (
-                (role === 'package' || role === 'proof') && (
-                  <a href={submissionFileUrl(submissionId, file.id, { download: true })} download={file.name} className="text-link text-sm">
-                    下载
-                  </a>
-                )
-              )}
-              {editable && (
-                <>
-                  {replaceable && (
-                    <Button size="xs" onClick={pick}>
-                      替换
+            )}
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-sm text-ink" title={file.name}>
+                  {file.name}
+                </span>
+                <span className="text-xs text-ink3 tabular-nums">{[formatBytes(file.size), factsLine(role, fileFacts(file.meta))].filter(Boolean).join(' · ')}</span>
+              </div>
+              <span className="flex items-center gap-1.5">
+                {file.purged_at !== null ? (
+                  <StatusTag tone="neutral">已清理</StatusTag>
+                ) : (
+                  (role === 'package' || role === 'proof') && (
+                    <a href={submissionFileUrl(submissionId, file.id, { download: true })} download={file.name} className="text-link text-sm">
+                      下载
+                    </a>
+                  )
+                )}
+                {editable && (
+                  <>
+                    {replaceable && (
+                      <Button size="xs" onClick={pick}>
+                        替换
+                      </Button>
+                    )}
+                    <Button size="xs" variant="danger" onClick={() => onDelete(file)}>
+                      删除
                     </Button>
-                  )}
-                  <Button size="xs" variant="danger" onClick={() => onDelete(file)}>
-                    删除
-                  </Button>
-                </>
-              )}
-            </span>
-          </div>
-        </>
-      )}
+                  </>
+                )}
+              </span>
+            </div>
+          </AnimatedRow>
+        )}
+      </AnimatedRows>
 
       {!running && !file && current && (
         <>
@@ -452,7 +460,7 @@ function FileSlot({
               take(event.dataTransfer.files[0])
             }}
             className={cn(
-              'flex min-h-20 w-full flex-col items-center justify-center gap-0.5 rounded-md border border-dashed px-3 text-sm text-ink2 transition-colors duration-150 hover:bg-hover',
+              'flex min-h-20 w-full flex-col items-center justify-center gap-0.5 rounded-md border border-dashed px-3 text-sm text-ink2 transition-colors duration-(--dur-fast) hover:bg-hover',
               over ? 'border-acc bg-sel' : problem ? 'border-bad' : 'border-line2',
             )}
           >
@@ -501,7 +509,7 @@ const PC_STATUS: Record<'pending' | 'failed', { tone: 'neutral' | 'warn'; label:
   failed: { tone: 'warn', label: '电脑版图位配置读取失败' },
 }
 
-type CommonSlotProps = Pick<SlotProps, 'submissionId' | 'editable' | 'uploads' | 'onDelete'>
+type CommonSlotProps = Pick<SlotProps, 'submissionId' | 'editable' | 'uploads' | 'onDelete' | 'changes'>
 
 /**
  * 电脑版宣传图（同步生成电脑版开着时）：按电脑版的图位画；和图位尺寸不符的（pc_image_slots）标在那个图位上；更新类的提交
@@ -618,9 +626,11 @@ export function FilesPanel({
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const remove = useDeleteSubmissionFile(detail.id, { onError: (error) => setDeleteError(errorMessage(error, '删除失败')) })
   const { files, limits } = detail
+  // 亲手传上来的文件高亮一次，亲手删掉的淡出收起
+  const changes = useUserListChanges(files.map((f) => f.id), { removing: deleting?.id ?? null })
   const cover = fileAt(files, 'video_cover')
   const coverUrl = cover ? submissionFileUrl(detail.id, cover.id) : undefined
-  const common = { submissionId: detail.id, editable, uploads, onDelete: (f: SubmissionFile) => setDeleting(f) }
+  const common = { submissionId: detail.id, editable, uploads, onDelete: (f: SubmissionFile) => setDeleting(f), changes }
   const ready = detail.slots_status === 'ready'
   const slotsTag = detail.slots_status === 'ready' ? null : SLOTS_STATUS[detail.slots_status]
   // 尺寸不符照服务端的 image_slots 标（只在草稿、已退回时查）

@@ -39,7 +39,7 @@ func TestQQBindingEndpoints(t *testing.T) {
 		t.Fatalf("被新码作废的：%+v %v", res, err)
 	}
 	group.Text = "绑定 " + code.Code
-	if res, err := svc.Handle(h.ctx, group); err != nil || res.Reply != "已绑定 alice。可用指令：今日流水／本期流水／流水／组件流水／排行；随时发「帮助」再看" {
+	if res, err := svc.Handle(h.ctx, group); err != nil || res.Reply != "已绑定 alice。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行；随时发「帮助」再看" {
 		t.Fatalf("绑定：%+v %v", res, err)
 	}
 

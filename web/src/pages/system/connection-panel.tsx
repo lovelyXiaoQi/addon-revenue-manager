@@ -8,8 +8,8 @@ import { sampleConnectionScenarios } from '@/api/endpoints/netease-connection'
 import { errorMessage, isApiError } from '@/api/http'
 import { neteaseConnectionQuery, useTestNeteaseConnection, useUpdateNeteaseConnection } from '@/api/queries/netease-connection'
 import { useAccess } from '@/app/access'
+import { BlockError } from '@/components/app/block-boundary'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
-import { StateLine } from '@/components/app/empty-state'
 import { FormError } from '@/components/app/form-field'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
 import { Stamp } from '@/components/app/stamp'
@@ -340,16 +340,7 @@ export function ConnectionPanel({ className }: { className?: string }) {
           ))}
         </div>
       ) : !data ? (
-        <StateLine
-          kind="error"
-          action={
-            <Button size="sm" onClick={() => void conn.refetch()}>
-              重试
-            </Button>
-          }
-        >
-          {errorMessage(conn.error, '读取网易连接失败')}
-        </StateLine>
+        <BlockError what="网易连接" error={conn.error} onRetry={() => void conn.refetch()} retrying={conn.isFetching} />
       ) : (
         <div className="flex flex-col px-(--panel-x)">
           <div className="flex flex-col">

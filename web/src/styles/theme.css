@@ -69,6 +69,8 @@
   --color-badbg: var(--badbg);
   --color-scrim: var(--scrim);
   --shadow-overlay: var(--overlay-shadow);
+  /* 没写时长的过渡（transition-colors 这类）用 --dur-fast；写了的用 duration-(--dur-*)、ease-(--ease-*) */
+  --default-transition-duration: var(--dur-fast);
 
   /* shadcn 的语义变量，供以后用 shadcn CLI 加进来的组件直接对上令牌 */
   --color-background: var(--bg);

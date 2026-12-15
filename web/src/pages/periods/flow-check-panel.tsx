@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { periodsQuery } from '@/api/queries/periods'
 import { useAccess } from '@/app/access'
+import { NARROW_QUERY } from '@/components/app/breakpoints'
 import { Hint } from '@/components/app/hint'
 import { Num } from '@/components/app/num'
 import { Panel, PanelHeader } from '@/components/app/panel'
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
 import { formatInteger, formatMonthDay, formatNumber } from '@/lib/format'
 import { periodName } from '@/lib/period'
+import { useMediaQuery } from '@/pages/components/use-media-query'
 import { SyncVanishedDialog } from '@/pages/components/sync-vanished-dialog'
 import { useVanishedSync, type VanishedTarget } from '@/pages/components/use-vanished-sync'
 import { gapRangeBounds } from '@/pages/components/vanished-model'
@@ -65,6 +67,8 @@ function GapTable({
   onPull: ((line: GapLine) => void) | null
 }) {
   const can = useAccess()
+  // 手机宽度下横着滚时固定首列（宽屏照旧，不多一条分隔线）
+  const narrow = useMediaQuery(NARROW_QUERY)
   const action = onPull !== null && lines.some(vanishedBlocking)
   // 默认拦计算的在前（gapLines 的先后）
   const sort = useTableSort('gaps_sort', GAP_COLUMNS)
@@ -72,7 +76,7 @@ function GapTable({
   return (
     <>
       <SortBar by={sort} labels={{ account: '账号 · 平台', component: '组件', days: '缺失（天）', dates: '缺失日期', state: '状态' }} />
-      <Table density="compact">
+      <Table density="compact" stickyFirst={narrow}>
         <TableCaption>缺失流水</TableCaption>
         <TableHeader>
           <TableRow>
@@ -104,6 +108,10 @@ function GapTable({
               <TableRowHeader className="font-normal whitespace-nowrap">
                 {rowLabel(row)}
                 {!row.account_active && <StatusTag status="disabled" className="ml-1.5" />}
+                {/* 手机宽度下状态列在很右边，跟在固定的首列里也写一份 */}
+                <span className="mt-0.5 flex sm:hidden">
+                  <StatusTag tone={GAP_STATE[state].tone}>{GAP_STATE[state].label}</StatusTag>
+                </span>
               </TableRowHeader>
               <TableCell>
                 {can('components') ? (
@@ -222,6 +230,7 @@ function LinkDisputes({ link, period, year }: { link: LinkGap; period: { id: num
 /** 争议关联日：每个关联日一行，变多之前和此刻的单数、净钻石，对应的争议在哪一期哪天。 */
 function LinksTable({ rows, period, year, unlisted }: { rows: readonly AccountRow[]; period: { id: number; name: string }; year: number; unlisted: number }) {
   const sort = useTableSort('links_sort', LINK_COLUMNS)
+  const narrow = useMediaQuery(NARROW_QUERY)
   const lines = sort.apply(
     rows.flatMap((row) => (row.coverage?.links ?? []).map((link) => ({ row, link }))),
     linkSortValue,
@@ -230,7 +239,7 @@ function LinksTable({ rows, period, year, unlisted }: { rows: readonly AccountRo
   return (
     <>
       <SortBar by={sort} labels={{ account: '账号 · 平台', component: '组件', day: '日期', orders: '单数', net: '净钻石', disputes: '对应的争议' }} />
-      <Table density="compact">
+      <Table density="compact" stickyFirst={narrow}>
         <TableCaption>争议关联日</TableCaption>
         <TableHeader>
           <TableRow>

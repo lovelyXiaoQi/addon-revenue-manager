@@ -9,20 +9,27 @@ import { errorMessage, isApiError } from '@/api/http'
 import { useDeleteCancelledSubmissions, useDeleteSubmission, useSubmissions, type DeleteProgress } from '@/api/queries/submissions'
 import { useAccess } from '@/app/access'
 import { TopbarActions } from '@/app/shell/topbar-slots'
+import { BlockError } from '@/components/app/block-boundary'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { DeletedRef } from '@/components/app/deleted-ref'
 import { StateLine } from '@/components/app/empty-state'
+import { ResponsiveFilters } from '@/components/app/mobile-filters'
+import { MobileList } from '@/components/app/mobile-list'
 import { PageContent } from '@/components/app/page'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
 import { SortBar, SortHead } from '@/components/app/sort-head'
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
 import { useTableSort } from '@/components/app/use-table-sort'
+import { useHighlightOnChange } from '@/components/motion/highlight'
+import { AnimatedRow, AnimatedRows } from '@/components/motion/list'
+import { useUserListChanges, type UserListChanges } from '@/components/motion/list-changes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROW_LINK, ROW_LINK_ABOVE, ROW_LINK_ROW, openRowLink } from '@/components/ui/row-link'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
+import { tableRowProps } from '@/components/ui/table-row'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DELETED_ACCOUNT } from '@/lib/deleted'
 import { UncertainCreatesEntry } from '@/pages/system/uncertain-creates'
@@ -42,6 +49,8 @@ import {
   readListView,
   stateTag,
   titleLine,
+  uploadCard,
+  uploadFilterChips,
   uploadSortValue,
   writeListView,
   type ListView,
@@ -61,12 +70,33 @@ export function CreatorName({ s }: { s: Pick<SubmissionSummary, 'creator_name' |
   return <>{s.creator_name || '—'}</>
 }
 
-/** 一份提交一行，整行可点（作品名那一格的链接盖满整行）；actions 为真时行尾一格放「删除」（能删的才有按钮）。 */
-function Row({ s, now, actions, onDelete }: { s: SubmissionSummary; now: UnixSeconds; actions: boolean; onDelete: (s: SubmissionSummary) => void }) {
+const SORT_LABELS = { id: '编号', title: '作品名', account: '账号 · 平台', kind: '种类', state: '状态', creator: '提交人', submitted: '提交时刻', updated: '最后改动' }
+
+type RowProps = {
+  s: SubmissionSummary
+  now: UnixSeconds
+  actions: boolean
+  onDelete: (s: SubmissionSummary) => void
+  changes: Pick<UserListChanges<number>, 'isFresh'>
+}
+
+/**
+ * 一份提交一行，整行可点（作品名那一格的链接盖满整行）；actions 为真时行尾一格放「删除」（能删的才有按钮）。
+ * 轮询带来的状态变化（发送中 → 已传到网易）整行底色闪一次；亲手删掉的淡出。
+ */
+function Row({ s, now, actions, onDelete, changes }: RowProps) {
   const tag = stateTag(s.state)
   const { title, component } = titleLine(s)
+  const ref = useHighlightOnChange<HTMLTableRowElement>(s.state)
   return (
-    <TableRow detail={component !== ''} className={ROW_LINK_ROW} onClick={openRowLink}>
+    <AnimatedRow
+      as="tr"
+      ref={ref}
+      rowKey={s.id}
+      fresh={changes.isFresh(s.id)}
+      {...tableRowProps({ detail: component !== '', className: ROW_LINK_ROW })}
+      onClick={openRowLink}
+    >
       <TableRowHeader className="font-normal text-ink2 tabular-nums">#{s.id}</TableRowHeader>
       <TableCell className="max-w-72">
         <Link to={`/uploads/${s.id}`} data-row-link draggable={false} aria-label={`#${s.id} ${title || '未填作品名'}`} className={cn('flex min-w-0 flex-col', ROW_LINK)}>
@@ -108,7 +138,7 @@ function Row({ s, now, actions, onDelete }: { s: SubmissionSummary; now: UnixSec
           )}
         </TableCell>
       )}
-    </TableRow>
+    </AnimatedRow>
   )
 }
 
@@ -161,10 +191,13 @@ function UploadsContent() {
   const [creating, setCreating] = useState(false)
   const now = liveNowSeconds()
   const filtering = view.state !== '' || (showMine && view.mine)
+  const chips = uploadFilterChips(view, showMine)
   const stale = query.isPlaceholderData
 
   // 删除一份
   const [deleting, setDeleting] = useState<SubmissionSummary | null>(null)
+  // 亲手删掉的那一份淡出（筛选、排序、加载更早的带来的进出不动）
+  const changes = useUserListChanges(rows.map((s) => s.id), { removing: deleting?.id ?? null })
   // 关的动画期间沿用最后一份的标题
   const [deleteShown, setDeleteShown] = useState(deleting)
   if (deleting && deleting !== deleteShown) setDeleteShown(deleting)
@@ -187,16 +220,7 @@ function UploadsContent() {
   if (query.isPending) body = <ListSkeleton />
   else if (query.isError && !query.data) {
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        读取提交失败{isApiError(query.error) ? `（${query.error.code}）` : ''}
-      </StateLine>
+      <BlockError what="提交" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
     )
   } else if (items.length === 0) {
     body = (
@@ -220,9 +244,9 @@ function UploadsContent() {
     )
   } else {
     body = (
-      <div aria-busy={stale || undefined} className={cn('transition-opacity duration-150', stale && 'opacity-60')}>
-        <>
-          <SortBar by={sort} labels={{ id: '编号', title: '作品名', account: '账号 · 平台', kind: '种类', state: '状态', creator: '提交人', submitted: '提交时刻', updated: '最后改动' }} />
+      <div aria-busy={stale || undefined} className={cn('transition-opacity duration-(--dur-fast)', stale && 'opacity-60')}>
+        <div className="max-sm:hidden">
+          <SortBar by={sort} labels={SORT_LABELS} />
           <Table density="compact">
             <TableCaption>提交</TableCaption>
             <TableHeader>
@@ -259,12 +283,42 @@ function UploadsContent() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((s) => (
-                <Row key={s.id} s={s} now={now} actions={actions} onDelete={setDeleting} />
-              ))}
+              <AnimatedRows removed={changes.removed}>
+                {rows.map((s) => (
+                  <Row key={s.id} s={s} now={now} actions={actions} onDelete={setDeleting} changes={changes} />
+                ))}
+              </AnimatedRows>
             </TableBody>
           </Table>
-        </>
+        </div>
+        <SortBar mode="always" by={sort} labels={SORT_LABELS} className="sm:hidden" />
+        <MobileList
+          label="提交"
+          motion={{ Rows: AnimatedRows, Row: AnimatedRow, changes }}
+          items={rows.map((s) => {
+            const card = uploadCard(s)
+            const tag = stateTag(s.state)
+            const note = sendNote(s)
+            return {
+              key: s.id,
+              title: <span className={card.untitled ? 'text-ink3' : undefined}>{card.title}</span>,
+              value: <StatusTag tone={tag.tone}>{tag.label}</StatusTag>,
+              meta: (
+                <>
+                  {card.meta.map((m) => (
+                    <span key={m} className="tabular-nums">
+                      {m}
+                    </span>
+                  ))}
+                  <Stamp at={s.updated_at} now={now} />
+                  {note && <span className="text-ink3">{note}</span>}
+                </>
+              ),
+              to: `/uploads/${s.id}`,
+              changed: s.state,
+            }
+          })}
+        />
         {(query.hasNextPage || query.isFetchNextPageError) && (
           <PanelFooter className="flex flex-wrap items-center gap-3">
             {query.hasNextPage && (
@@ -312,24 +366,29 @@ function UploadsContent() {
           }
         />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-(--panel-x) py-2">
-          <ToggleGroup<SubmissionState | 'all'>
-            aria-label="状态"
-            size="sm"
-            value={view.state || 'all'}
-            onValueChange={(next) => update({ state: next === 'all' ? '' : next })}
-          >
-            <ToggleGroupItem value="all">全部</ToggleGroupItem>
-            {STATE_FILTERS.map((s) => (
-              <ToggleGroupItem key={s} value={s}>
-                {stateTag(s).label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          {showMine && (
-            <Button size="sm" variant={view.mine ? 'primary' : 'default'} aria-pressed={view.mine} onClick={() => update({ mine: !view.mine })}>
-              只看我的
-            </Button>
-          )}
+          {/* 手机上状态和「只看我的」收进「筛选」弹层 */}
+          <ResponsiveFilters keys={['state', 'mine']} count={chips.length} chips={chips}>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <ToggleGroup<SubmissionState | 'all'>
+                aria-label="状态"
+                size="sm"
+                value={view.state || 'all'}
+                onValueChange={(next) => update({ state: next === 'all' ? '' : next })}
+              >
+                <ToggleGroupItem value="all">全部</ToggleGroupItem>
+                {STATE_FILTERS.map((s) => (
+                  <ToggleGroupItem key={s} value={s}>
+                    {stateTag(s).label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              {showMine && (
+                <Button size="sm" variant={view.mine ? 'primary' : 'default'} aria-pressed={view.mine} onClick={() => update({ mine: !view.mine })}>
+                  只看我的
+                </Button>
+              )}
+            </div>
+          </ResponsiveFilters>
         </div>
         {body}
       </Panel>

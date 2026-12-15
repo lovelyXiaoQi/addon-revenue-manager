@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -36,12 +37,12 @@ func mediaSources() string {
 
 // securityHeaders 给每个响应补上安全相关的默认头。处理函数自己设置过的头不覆盖，
 // 这就是"按路由覆盖默认响应头"的方式（见 htmlOut、overrideHeaders）；接口响应的 Cache-Control 例外，一律 no-store——
-// 只有取团队图标（GET /api/brand/icon）自己按版本号定，它写了 Cache-Control 就照它的（只是一张图，没有账目数据；长期缓存的
-// 那种是 private，共享缓存不存）。
+// 只有取团队图标（GET /api/brand/icon）和取推广宣传图（ownsCache）自己按版本号定，它们写了 Cache-Control 就照它的（只是一张图，
+// 没有账目数据；长期缓存的那种是 private，共享缓存不存）。
 func securityHeaders(next http.Handler, secure bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := &headerDefaults{ResponseWriter: w, secure: secure, isAPI: isAPIPath(r.URL.Path),
-			ownCache: r.URL.Path == brandIconPath && (r.Method == http.MethodGet || r.Method == http.MethodHead)}
+			ownCache: ownsCache(r.Method, r.URL.Path)}
 		next.ServeHTTP(hd, r)
 		if !hd.applied {
 			// 处理函数什么都没写：net/http 会自己补一个 200，那样就带不上这些头了。
@@ -50,12 +51,23 @@ func securityHeaders(next http.Handler, secure bool) http.Handler {
 	})
 }
 
+// promotionPicturePath 是取推广宣传图的两个接口：素材编辑器的和核对单的。
+var promotionPicturePath = regexp.MustCompile(`^/api/promotions/[0-9]+/(materials/[0-9]+|applications)/image$`)
+
+// ownsCache：这个请求的接口自己定缓存。
+func ownsCache(method, path string) bool {
+	if method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+	return path == brandIconPath || promotionPicturePath.MatchString(path)
+}
+
 // headerDefaults 在响应头发出前补上安全相关的默认头；处理函数已经自己设置过的不覆盖。
 type headerDefaults struct {
 	http.ResponseWriter
 	secure bool // 是否走 HTTPS（决定要不要发 HSTS）
 	isAPI  bool
-	// ownCache：这个接口自己定缓存（取团队图标），处理函数写了 Cache-Control 时不改成 no-store。
+	// ownCache：这个接口自己定缓存（取团队图标、推广宣传图），处理函数写了 Cache-Control 时不改成 no-store。
 	ownCache bool
 	applied  bool
 }

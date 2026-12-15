@@ -93,7 +93,7 @@ function PcTagPicker({
                 disabled={!on && full}
                 onClick={() => onChange(on ? value.filter((x) => x !== t.id) : [...value, t.id])}
                 className={cn(
-                  'h-[26px] rounded-md border px-2 text-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
+                  'h-[26px] rounded-md border px-2 text-sm transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:opacity-40',
                   on ? 'border-brandhov bg-brand font-medium text-brandink' : 'border-line2 bg-surf text-ink hover:bg-hover',
                 )}
               >
@@ -379,7 +379,7 @@ function pcRows(detail: SubmissionDetail, pc: SubmissionPCOptions, imageUrl: (id
 /** 现状的介绍（更新类的提交，和这次不一样时）：点开才显示。 */
 function BaseRich({ html, external }: { html: string; external: ReadonlySet<string> }) {
   return (
-    <details className="group min-w-0 rounded-md border border-line">
+    <details className="motion-details group min-w-0 rounded-md border border-line">
       <summary className="cursor-pointer px-2.5 py-1.5 text-xs text-ink2 select-none hover:bg-hover">看现状</summary>
       <div className="border-t border-line px-2.5 py-2">
         <RichView html={html} imageUrl={() => ''} external={external} />
@@ -391,7 +391,7 @@ function BaseRich({ html, external }: { html: string; external: ReadonlySet<stri
 /** 长的纯文本现状（简介）：点开才显示。 */
 function BaseText({ text: value }: { text: string }) {
   return (
-    <details className="group min-w-0 rounded-md border border-line">
+    <details className="motion-details group min-w-0 rounded-md border border-line">
       <summary className="cursor-pointer px-2.5 py-1.5 text-xs text-ink2 select-none hover:bg-hover">看现状</summary>
       <p className="border-t border-line px-2.5 py-2 whitespace-pre-wrap text-ink2">{value || '—'}</p>
     </details>

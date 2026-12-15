@@ -10,8 +10,10 @@ import { componentKeys, useComponentShares, useDeleteComponentShares } from '@/a
 import { periodsQuery } from '@/api/queries/periods'
 import { useAccess } from '@/app/access'
 import { StateLine } from '@/components/app/empty-state'
+import { MobileList } from '@/components/app/mobile-list'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
 import { DeletedRef } from '@/components/app/deleted-ref'
+import { RowMenu } from '@/components/app/row-menu'
 import { ShareBar } from '@/components/app/share-bar'
 import { SortBar, SortHead } from '@/components/app/sort-head'
 import { Stamp } from '@/components/app/stamp'
@@ -249,84 +251,120 @@ function ShareHistoryPanel({ component, history }: { component: Component; histo
         <StateLine>没有分成比例记录</StateLine>
       ) : (
         <>
-          <SortBar by={sort} labels={{ from: '生效日', calculated: '已计算', created: '设置' }} />
-          <Table density="compact">
-            <TableCaption>各套分成比例</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <SortHead by={sort} col="from">
-                  生效日
-                </SortHead>
-                <TableHead>适用结算期</TableHead>
-                {periods.data && (
-                  <SortHead by={sort} col="calculated" numeric>
-                    已计算
+          <div className="max-sm:hidden">
+            <SortBar by={sort} labels={HISTORY_SORT_LABELS} />
+            <Table density="compact">
+              <TableCaption>各套分成比例</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <SortHead by={sort} col="from">
+                    生效日
                   </SortHead>
-                )}
-                <TableHead>比例</TableHead>
-                <SortHead by={sort} col="created" className="hidden sm:table-cell">
-                  设置
-                </SortHead>
-                {manage && (
-                  <TableHead className="w-0">
-                    <span className="sr-only">操作</span>
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sets.map((set) => {
-                const usage = usages.get(set.id)
-                return (
-                  <TableRow key={set.id} detail>
-                    <TableRowHeader className="tabular-nums">
-                      <span className="flex items-center gap-1.5">
-                        {set.effective_from}
-                        {usage?.state === 'current' && <StatusTag tone="ok">当前生效</StatusTag>}
-                        {usage?.state === 'upcoming' && <StatusTag>将来生效</StatusTag>}
-                      </span>
-                    </TableRowHeader>
-                    <TableCell className={cn('tabular-nums', usage?.first === null ? 'text-warn' : 'text-ink2')}>
-                      {usage ? usageText(usage) : '—'}
-                    </TableCell>
-                    {periods.data && (
-                      <TableCell numeric>
-                        <Num value={usage?.calculated ?? null} className={usage?.calculated ? undefined : 'text-ink3'} />
+                  <TableHead>适用结算期</TableHead>
+                  {periods.data && (
+                    <SortHead by={sort} col="calculated" numeric>
+                      已计算
+                    </SortHead>
+                  )}
+                  <TableHead>比例</TableHead>
+                  <SortHead by={sort} col="created" className="hidden sm:table-cell">
+                    设置
+                  </SortHead>
+                  {manage && (
+                    <TableHead className="w-0">
+                      <span className="sr-only">操作</span>
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sets.map((set) => {
+                  const usage = usages.get(set.id)
+                  return (
+                    <TableRow key={set.id} detail>
+                      <TableRowHeader className="tabular-nums">
+                        <span className="flex items-center gap-1.5">
+                          {set.effective_from}
+                          {usage?.state === 'current' && <StatusTag tone="ok">当前生效</StatusTag>}
+                          {usage?.state === 'upcoming' && <StatusTag>将来生效</StatusTag>}
+                        </span>
+                      </TableRowHeader>
+                      <TableCell className={cn('tabular-nums', usage?.first === null ? 'text-warn' : 'text-ink2')}>
+                        {usage ? usageText(usage) : '—'}
                       </TableCell>
-                    )}
-                    {/* 面板窄时表在面板里横向滚动；比例只在成员之间换行，不挤成一字一行 */}
-                    <TableCell className="min-w-48 whitespace-normal">
-                      <span className="tabular-nums">
-                        {set.entries.map((e, i) => (
-                          <span key={e.member_id}>
-                            {i > 0 && ' · '}
-                            <span className="whitespace-nowrap">{describeEntries([e])}</span>
-                          </span>
-                        ))}
-                      </span>
-                      {set.note && <span className="block text-xs text-ink3">{set.note}</span>}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-ink3 sm:table-cell">
-                      {set.created_by_deleted ? <DeletedRef>{DELETED_ACCOUNT}</DeletedRef> : (set.created_by_name ?? '—')} · <Stamp at={set.created_at} now={liveNowSeconds()} />
-                    </TableCell>
-                    {manage && (
-                      <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          className="text-ink3 hover:text-bad"
-                          aria-label={`删除 ${set.effective_from} 起生效的这套比例`}
-                          onClick={() => setDeleting(set)}
-                        >
-                          删除
-                        </Button>
+                      {periods.data && (
+                        <TableCell numeric>
+                          <Num value={usage?.calculated ?? null} className={usage?.calculated ? undefined : 'text-ink3'} />
+                        </TableCell>
+                      )}
+                      {/* 面板窄时表在面板里横向滚动；比例只在成员之间换行，不挤成一字一行 */}
+                      <TableCell className="min-w-48 whitespace-normal">
+                        <span className="tabular-nums">
+                          {set.entries.map((e, i) => (
+                            <span key={e.member_id}>
+                              {i > 0 && ' · '}
+                              <span className="whitespace-nowrap">{describeEntries([e])}</span>
+                            </span>
+                          ))}
+                        </span>
+                        {set.note && <span className="block text-xs text-ink3">{set.note}</span>}
                       </TableCell>
-                    )}
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+                      <TableCell className="hidden text-xs text-ink3 sm:table-cell">
+                        {set.created_by_deleted ? <DeletedRef>{DELETED_ACCOUNT}</DeletedRef> : (set.created_by_name ?? '—')} · <Stamp at={set.created_at} now={liveNowSeconds()} />
+                      </TableCell>
+                      {manage && (
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="text-ink3 hover:text-bad"
+                            aria-label={`删除 ${set.effective_from} 起生效的这套比例`}
+                            onClick={() => setDeleting(set)}
+                          >
+                            删除
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          <SortBar mode="always" by={sort} labels={HISTORY_SORT_LABELS} className="sm:hidden" />
+          <MobileList
+            label="各套分成比例"
+            items={sets.map((set) => {
+              const usage = usages.get(set.id)
+              return {
+                key: set.id,
+                title: <span className="tabular-nums">{`${set.effective_from} 起`}</span>,
+                value:
+                  usage?.state === 'current' ? (
+                    <StatusTag tone="ok">当前生效</StatusTag>
+                  ) : usage?.state === 'upcoming' ? (
+                    <StatusTag>将来生效</StatusTag>
+                  ) : undefined,
+                meta: (
+                  <>
+                    {usage && <span className={cn('tabular-nums', usage.first === null && 'text-warn')}>{usageText(usage)}</span>}
+                    {set.entries.map((e) => (
+                      <span key={e.member_id} className="tabular-nums">
+                        {describeEntries([e])}
+                      </span>
+                    ))}
+                    {set.note && <span className="text-ink3">{set.note}</span>}
+                  </>
+                ),
+                aside: manage ? (
+                  <RowMenu
+                    label={`${set.effective_from} 起这套比例的更多操作`}
+                    items={[{ label: '删除…', onSelect: () => setDeleting(set), danger: true }]}
+                  />
+                ) : undefined,
+              }
+            })}
+          />
         </>
       )}
       {manage && (
@@ -341,6 +379,8 @@ function ShareHistoryPanel({ component, history }: { component: Component; histo
     </Panel>
   )
 }
+
+const HISTORY_SORT_LABELS = { from: '生效日', calculated: '已计算', created: '设置' }
 
 /** 「分成」标签：当前生效的一套（每人占比的条和数字）、各套的历史、调整比例。 */
 export function SharesTab({ component }: { component: Component }) {

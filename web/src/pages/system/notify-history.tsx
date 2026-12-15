@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { liveNowSeconds } from '@/api/clock'
 import { errorMessage, isApiError } from '@/api/http'
 import { useNotifications, useResendNotification } from '@/api/queries/notify'
+import { BlockError } from '@/components/app/block-boundary'
 import { NARROW_QUERY } from '@/components/app/breakpoints'
 import { StateLine } from '@/components/app/empty-state'
 import { FilterChips, FilterSheet } from '@/components/app/mobile-filters'
@@ -98,7 +99,7 @@ function Filters({
         type="button"
         aria-pressed={filter.failed}
         onClick={() => onChange({ failed: !filter.failed })}
-        className={`inline-flex h-[30px] items-center rounded-md border px-2.5 text-sm transition-colors duration-150 ${
+        className={`inline-flex h-[30px] items-center rounded-md border px-2.5 text-sm transition-colors duration-(--dur-fast) ${
           filter.failed ? 'border-brandhov bg-brand font-medium text-brandink' : 'border-line2 bg-surf text-ink hover:bg-hover'
         }`}
       >
@@ -109,7 +110,7 @@ function Filters({
           type="button"
           aria-pressed={filter.review}
           onClick={() => onChange({ review: !filter.review })}
-          className={`inline-flex h-[30px] items-center rounded-md border px-2.5 text-sm transition-colors duration-150 ${
+          className={`inline-flex h-[30px] items-center rounded-md border px-2.5 text-sm transition-colors duration-(--dur-fast) ${
             filter.review ? 'border-brandhov bg-brand font-medium text-brandink' : 'border-line2 bg-surf text-ink hover:bg-hover'
           }`}
         >
@@ -287,16 +288,7 @@ export function HistoryPanel({ settings, channels }: { settings: NotifySettings;
   if (query.isPending) body = <HistorySkeleton />
   else if (query.isError && items.length === 0) {
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        读取通知失败{isApiError(query.error) ? `（${query.error.code}）` : ''}
-      </StateLine>
+      <BlockError what="通知" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
     )
   } else if (items.length === 0) {
     body = filtering ? (

@@ -5,6 +5,7 @@ import type { Component } from '@/types/components'
 
 import {
   checkMemberDraft,
+  memberCardMeta,
   cycleText,
   draftOf,
   memberComponents,
@@ -127,4 +128,16 @@ test('成员详情里名下的组件：有份的按比例从大到小，只是�
 test('各结算期应得的合计', () => {
   assert.deepEqual(periodTotals([periodRow(300, 150), periodRow(100, 100), periodRow(-1, -1)]), { earned: 399, paid: 249, unpaid: 150, count: 3 })
   assert.deepEqual(periodTotals([]), { earned: 0, paid: 0, unpaid: 0, count: 0 })
+})
+
+describe('手机上成员卡片的第二行', () => {
+  test('打款周期：每几天打款，或不提醒打款', () => {
+    assert.deepEqual(memberCardMeta(30, null), ['每 30 天打款'])
+    assert.deepEqual(memberCardMeta(null, null), ['不提醒打款'])
+  })
+
+  test('有份的组件数取到了才写（0 个也写）', () => {
+    assert.deepEqual(memberCardMeta(14, 3), ['每 14 天打款', '3 个组件'])
+    assert.deepEqual(memberCardMeta(null, 0), ['不提醒打款', '0 个组件'])
+  })
 })

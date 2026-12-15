@@ -103,7 +103,9 @@ func TestDeletedIDsAreNeverReused(t *testing.T) {
 		"period_shares": true, "sync_state": true, "notify_listings": true, "qq_bind_codes": true, "qq_bot": true, "qq_anchors": true,
 		"qq_ai": true, "netease_form_configs": true, "submission_bases": true, "netease_statements": true, "submission_sends": true,
 		"submission_receipts": true, "uncertain_creates": true, "review_rounds": true, "review_reads": true,
-		"brand": true} // brand 至多一行（id 固定是 1）
+		"promotion_rules":     true, // 0046 每个网易账号至多一行，主键直接用 account_id
+		"promotion_schedules": true, // 0049 同样以 account_id 为主键
+		"brand":               true} // brand 至多一行（id 固定是 1）
 	rows, err := conn.QueryContext(ctx, `SELECT name, sql FROM sqlite_master WHERE type = 'table' AND sql LIKE '%INTEGER PRIMARY KEY%'`)
 	if err != nil {
 		t.Fatal(err)

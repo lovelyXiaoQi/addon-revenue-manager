@@ -9,7 +9,7 @@ function SelectTrigger({ className, children, ...props }: SelectPrimitive.Trigge
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-line2 bg-surf pr-2 pl-2.5 text-left text-base whitespace-nowrap text-ink transition-colors duration-150 outline-none select-none hover:border-ink3 focus-visible:border-acc focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-acc disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-bad data-popup-open:border-acc',
+        'flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-line2 bg-surf pr-2 pl-2.5 text-left text-base whitespace-nowrap text-ink transition-colors duration-(--dur-fast) outline-none select-none hover:border-ink3 focus-visible:border-acc focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-acc disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-bad data-popup-open:border-acc',
         className,
       )}
       {...props}
@@ -47,7 +47,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            'min-w-(--anchor-width) origin-(--transform-origin) rounded-lg border border-line2 bg-surf p-1 text-ink shadow-overlay outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0',
+            'min-w-(--anchor-width) origin-(--transform-origin) rounded-lg border border-line2 bg-surf p-1 text-ink shadow-overlay outline-none transition-[opacity,scale] duration-(--dur-fast) ease-(--ease-enter) data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0',
             className,
           )}
           {...props}

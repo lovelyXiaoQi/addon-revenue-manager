@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -14,6 +15,7 @@ import (
 	"sync"
 
 	"arris/internal/apperr"
+	"arris/internal/jpegscan"
 )
 
 const (
@@ -52,8 +54,10 @@ type Normalized struct {
 //  2. 按文件头认 PNG 或 JPEG（别的 400 bad_image）；
 //  3. 只读文件头里的宽高（image.DecodeConfig 那一步，不解像素），宽、高都要在 MinIconSide–MaxIconSide 之间——文件头声明得特别大的
 //     在这里就挡住，不去完整解码；
-//  4. 通过了才完整解码，解出来的尺寸要和文件头一致；
-//  5. 重新编码成 PNG：原文件的元数据（EXIF、文字块、色彩配置……）和拼接在图片后面的内容都不会带过来；不超过 MaxNormalizedBytes。
+//  4. JPEG 再把整个文件的标记扫一遍（jpegscan；解码时间和扫描数成正比）：顺序式（基线、扩展）每个分量只能出现在一个扫描里，
+//     渐进式最多 jpegscan.MaxScans 个扫描，超了不解码；
+//  5. 通过了才完整解码，解出来的尺寸要和文件头一致；
+//  6. 重新编码成 PNG：原文件的元数据（EXIF、文字块、色彩配置……）和拼接在图片后面的内容都不会带过来；不超过 MaxNormalizedBytes。
 //
 // 认不出、解不开、尺寸不对都是 400 bad_image，说明里写是哪一条不合格。
 func Normalize(raw []byte) (*Normalized, error) {
@@ -83,6 +87,15 @@ func Normalize(raw []byte) (*Normalized, error) {
 	}
 	if cfg.Width < MinIconSide || cfg.Width > MaxIconSide || cfg.Height < MinIconSide || cfg.Height > MaxIconSide {
 		return nil, errBadImage(fmt.Sprintf("图标的宽、高都要在 %d–%d 像素之间，这张是 %d×%d", MinIconSide, MaxIconSide, cfg.Width, cfg.Height))
+	}
+	if kind == "JPEG" {
+		// 扫描段太多的 JPEG 文件很小、解码却要很久（标准库每个扫描都把整张图走一遍，停不下来）：解码之前数一遍。
+		switch err := jpegscan.Check(raw); {
+		case errors.Is(err, jpegscan.ErrTooManyScans):
+			return nil, errBadImage("图标的 JPEG 扫描段过多，请另存为普通 JPEG 或 PNG")
+		case err != nil:
+			return nil, errBadImage("图标的 JPEG 内容坏了，解不开")
+		}
 	}
 	img, err := decode(raw)
 	if err != nil {

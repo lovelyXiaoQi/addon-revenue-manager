@@ -222,6 +222,11 @@ function RecordsTable({ detail, full = false }: RecordsTableProps) {
                     {/* 设了跳过拉取、库里有流水：照常计入（流水页不列它，合计会和这里不一样） */}
                     {r.skip_sync && <StatusTag status="skipConfigured" />}
                   </span>
+                  {/* 手机宽度下分得一列在很右边，跟在固定的首列里也写一份 */}
+                  <span className="block text-xs font-normal text-ink2 tabular-nums sm:hidden">
+                    {`${earnedLabel.replace('（元）', '')} `}
+                    <Earned view={earned} />
+                  </span>
                 </TableRowHeader>
                 <TableCell className="whitespace-nowrap">
                   {r.account_label} · {platformLabel(r.platform)}

@@ -85,7 +85,7 @@ function ListItem({
         aria-current={selected ? 'page' : undefined}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex flex-col gap-[3px] border-b border-line px-(--panel-x) py-2.5 text-ink transition-colors duration-100 focus-visible:outline-offset-[-2px]',
+          'flex flex-col gap-[3px] border-b border-line px-(--panel-x) py-2.5 text-ink transition-colors duration-(--dur-quick) focus-visible:outline-offset-[-2px]',
           selected ? 'bg-sel' : 'hover:bg-hover',
         )}
       >

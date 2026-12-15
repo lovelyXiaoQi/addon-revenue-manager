@@ -71,7 +71,7 @@ function Feedback({ round, className = 'text-ink' }: { round: WorkReviewRound; c
 function Previous({ list, now }: { list: readonly WorkReviewRound[]; now: UnixSeconds }) {
   if (list.length === 0) return null
   return (
-    <details className="group">
+    <details className="motion-details group">
       <summary className="cursor-pointer text-xs text-ink3 select-none">{`之前 ${list.length} 轮`}</summary>
       <ol className="mt-1.5 flex flex-col">
         {list.map((r) => {
@@ -203,7 +203,7 @@ export function ReviewPanel({ listingId, title }: { listingId: number; title: Re
       <StateLine
         kind="error"
         action={
-          <Button size="sm" onClick={() => void query.refetch()}>
+          <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
             重试
           </Button>
         }

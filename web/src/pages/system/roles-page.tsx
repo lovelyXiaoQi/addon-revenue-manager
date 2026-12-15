@@ -8,8 +8,10 @@ import { usePrincipal } from '@/api/queries/auth'
 import { useAccess } from '@/app/access'
 import { TopbarActions } from '@/app/shell/topbar-slots'
 import { StateLine } from '@/components/app/empty-state'
+import { MobileList } from '@/components/app/mobile-list'
 import { PageContent } from '@/components/app/page'
 import { Panel, PanelHeader } from '@/components/app/panel'
+import { RowMenu } from '@/components/app/row-menu'
 import { SortBar, SortHead } from '@/components/app/sort-head'
 import { useTableSort } from '@/components/app/use-table-sort'
 import { Badge } from '@/components/ui/badge'
@@ -79,97 +81,136 @@ function RolesTable({ roles: list, registry, ctx, onOpen, onDelete }: RolesTable
   // 默认照接口的先后（系统角色在前）；点表头按那一列（地址栏 sort）
   const sort = useTableSort('sort', ROLE_COLUMNS)
   const roles = sort.apply(list, roleSortValue, (r) => r.id)
+  const labels = { name: '角色', key: '标识', description: '说明', permissions: '权限', holders: '持有人数' }
   return (
     <>
-      <SortBar by={sort} labels={{ name: '角色', key: '标识', description: '说明', permissions: '权限', holders: '持有人数' }} />
-      <Table density="compact">
-        <TableCaption>全部角色</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <SortHead by={sort} col="name">
-              角色
-            </SortHead>
-            <SortHead by={sort} col="key" className="hidden sm:table-cell">
-              标识
-            </SortHead>
-            <SortHead by={sort} col="description" className="hidden md:table-cell">
-              说明
-            </SortHead>
-            <SortHead by={sort} col="permissions">
-              权限
-            </SortHead>
-            <SortHead by={sort} col="holders" numeric>
-              持有人数
-            </SortHead>
-            <TableHead className="text-right">
-              <span className="sr-only">操作</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {roles.map((role) => {
-            const holders = ctx.users ? ctx.users.filter((u) => u.roles.some((r) => r.id === role.id)) : null
-            const e = roleEditability(role, ctx.actor, ctx.canManage, holders, registry)
-            const advanced = advancedPatterns(role.nodes, keys)
-            return (
-              <TableRow key={role.id}>
-                <TableRowHeader className="font-normal">
-                  <button type="button" onClick={() => onOpen(role)} className="inline-flex items-center gap-1.5 rounded-sm text-left font-medium text-ink hover:underline">
-                    {role.display_name}
-                    {role.is_system && <Badge>系统角色</Badge>}
-                    {!role.is_system && !e.meta && <Badge>只读</Badge>}
-                  </button>
-                </TableRowHeader>
-                <TableCell className="hidden font-mono text-xs text-ink2 sm:table-cell">{role.name}</TableCell>
-                <TableCell className="hidden max-w-64 truncate text-ink2 md:table-cell" title={role.description || undefined}>
-                  {role.description || <span className="text-ink3">—</span>}
-                </TableCell>
-                <TableCell>
-                  <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    {roleSummary(role, registry)}
-                    {advanced.map((p) => (
-                      <span key={p} title={describePattern(p, registry).text}>
-                        <PatternCode pattern={p} />
-                      </span>
-                    ))}
-                  </span>
-                </TableCell>
-                <TableCell numeric>
-                  {role.user_count === 0 ? (
-                    <span className="text-ink3">0</span>
-                  ) : can('users') ? (
-                    <Link to={`/system/users?role=${role.id}`} className="text-link" aria-label={`持有「${role.display_name}」的 ${role.user_count} 个账号`}>
-                      {role.user_count}
-                    </Link>
-                  ) : (
-                    role.user_count
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <span className="inline-flex items-center gap-0.5">
-                    <Button size="xs" variant="ghost" onClick={() => onOpen(role)} title={e.reasons[0]}>
-                      {e.meta ? '编辑' : '查看'}
-                    </Button>
-                    {ctx.canManage && !role.is_system && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="hover:bg-badbg hover:text-bad"
-                        disabled={!e.remove}
-                        title={e.remove ? undefined : e.reasons[0]}
-                        aria-label={`删除角色「${role.display_name}」`}
-                        onClick={() => onDelete(role)}
-                      >
-                        删除
-                      </Button>
+      <div className="max-sm:hidden">
+        <SortBar by={sort} labels={labels} />
+        <Table density="compact">
+          <TableCaption>全部角色</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <SortHead by={sort} col="name">
+                角色
+              </SortHead>
+              <SortHead by={sort} col="key" className="hidden sm:table-cell">
+                标识
+              </SortHead>
+              <SortHead by={sort} col="description" className="hidden md:table-cell">
+                说明
+              </SortHead>
+              <SortHead by={sort} col="permissions">
+                权限
+              </SortHead>
+              <SortHead by={sort} col="holders" numeric>
+                持有人数
+              </SortHead>
+              <TableHead className="text-right">
+                <span className="sr-only">操作</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {roles.map((role) => {
+              const holders = ctx.users ? ctx.users.filter((u) => u.roles.some((r) => r.id === role.id)) : null
+              const e = roleEditability(role, ctx.actor, ctx.canManage, holders, registry)
+              const advanced = advancedPatterns(role.nodes, keys)
+              return (
+                <TableRow key={role.id}>
+                  <TableRowHeader className="font-normal">
+                    <button type="button" onClick={() => onOpen(role)} className="inline-flex items-center gap-1.5 rounded-sm text-left font-medium text-ink hover:underline">
+                      {role.display_name}
+                      {role.is_system && <Badge>系统角色</Badge>}
+                      {!role.is_system && !e.meta && <Badge>只读</Badge>}
+                    </button>
+                  </TableRowHeader>
+                  <TableCell className="hidden font-mono text-xs text-ink2 sm:table-cell">{role.name}</TableCell>
+                  <TableCell className="hidden max-w-64 truncate text-ink2 md:table-cell" title={role.description || undefined}>
+                    {role.description || <span className="text-ink3">—</span>}
+                  </TableCell>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      {roleSummary(role, registry)}
+                      {advanced.map((p) => (
+                        <span key={p} title={describePattern(p, registry).text}>
+                          <PatternCode pattern={p} />
+                        </span>
+                      ))}
+                    </span>
+                  </TableCell>
+                  <TableCell numeric>
+                    {role.user_count === 0 ? (
+                      <span className="text-ink3">0</span>
+                    ) : can('users') ? (
+                      <Link to={`/system/users?role=${role.id}`} className="text-link" aria-label={`持有「${role.display_name}」的 ${role.user_count} 个账号`}>
+                        {role.user_count}
+                      </Link>
+                    ) : (
+                      role.user_count
                     )}
-                  </span>
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <span className="inline-flex items-center gap-0.5">
+                      <Button size="xs" variant="ghost" onClick={() => onOpen(role)} title={e.reasons[0]}>
+                        {e.meta ? '编辑' : '查看'}
+                      </Button>
+                      {ctx.canManage && !role.is_system && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="hover:bg-badbg hover:text-bad"
+                          disabled={!e.remove}
+                          title={e.remove ? undefined : e.reasons[0]}
+                          aria-label={`删除角色「${role.display_name}」`}
+                          onClick={() => onDelete(role)}
+                        >
+                          删除
+                        </Button>
+                      )}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <SortBar mode="always" by={sort} labels={labels} className="sm:hidden" />
+      <MobileList
+        label="全部角色"
+        items={roles.map((role) => {
+          const holders = ctx.users ? ctx.users.filter((u) => u.roles.some((r) => r.id === role.id)) : null
+          const e = roleEditability(role, ctx.actor, ctx.canManage, holders, registry)
+          return {
+            key: role.id,
+            title: (
+              <span className="inline-flex items-center gap-1.5">
+                {role.display_name}
+                {role.is_system && <Badge>系统角色</Badge>}
+                {!role.is_system && !e.meta && <Badge>只读</Badge>}
+              </span>
+            ),
+            value: <span className={role.user_count === 0 ? 'text-ink3' : undefined}>{`${role.user_count} 人`}</span>,
+            meta: (
+              <>
+                <span className="font-mono">{role.name}</span>
+                <span className="tabular-nums">{roleSummary(role, registry)}</span>
+              </>
+            ),
+            onOpen: () => onOpen(role),
+            aside:
+              ctx.canManage && !role.is_system ? (
+                <RowMenu
+                  label={`角色「${role.display_name}」的更多操作`}
+                  items={[
+                    { label: e.meta ? '编辑…' : '查看', onSelect: () => onOpen(role) },
+                    { label: '删除…', onSelect: () => onDelete(role), danger: true, disabled: e.remove ? false : (e.reasons[0] ?? true) },
+                  ]}
+                />
+              ) : undefined,
+          }
+        })}
+      />
     </>
   )
 }
@@ -210,7 +251,7 @@ function PermissionMatrix({ roles, registry }: { roles: readonly AdminRole[]; re
       <TableCaption>权限对照：行是权限节点，列是角色</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead className="min-w-40 sm:min-w-56">权限节点</TableHead>
+          <TableHead className="min-w-36 sm:min-w-56">权限节点</TableHead>
           {columns.map(({ role }) => (
             <TableHead key={role.id} className="text-center">
               {role.display_name}
@@ -228,10 +269,10 @@ function PermissionMatrix({ roles, registry }: { roles: readonly AdminRole[]; re
             </TableRow>
             {group.nodes.map((info) => (
               <TableRow key={info.key}>
-                <TableRowHeader className="font-normal">
-                  <span className="inline-flex items-center gap-2">
+                <TableRowHeader className="font-normal max-sm:max-w-40 max-sm:whitespace-normal">
+                  <span className="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
                     <span className="text-ink">{info.label}</span>
-                    <code className="font-mono text-xs text-ink3">{info.key}</code>
+                    <code className="font-mono text-xs break-all text-ink3">{info.key}</code>
                     {info.privileged && <PrivilegedBadge />}
                   </span>
                 </TableRowHeader>

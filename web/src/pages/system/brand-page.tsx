@@ -8,6 +8,7 @@ import { errorMessage } from '@/api/http'
 import { useBrand, useRemoveBrandIcon, useSaveBrandName, useUploadBrandIcon } from '@/api/queries/brand'
 import { notifyChannelsQuery } from '@/api/queries/notify'
 import { useAccess } from '@/app/access'
+import { BlockError } from '@/components/app/block-boundary'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { StateLine } from '@/components/app/empty-state'
 import { PageContent } from '@/components/app/page'
@@ -190,7 +191,7 @@ function IconRow({ brand }: { brand: Brand }) {
 
 /** 系统 → 团队信息。 */
 export function BrandPage() {
-  const { brand, ready, loaded } = useBrand()
+  const { brand, ready, loaded, error, retry, retrying } = useBrand()
   return (
     <PageContent className="max-w-[48rem]">
       <Panel>
@@ -198,7 +199,7 @@ export function BrandPage() {
         {!ready ? (
           <StateLine kind="loading">正在读取团队信息…</StateLine>
         ) : !loaded ? (
-          <StateLine kind="error">读取团队信息失败</StateLine>
+          <BlockError what="团队信息" error={error} onRetry={retry} retrying={retrying} />
         ) : (
           <div className="flex flex-col gap-5 px-(--panel-x) py-4">
             <NameForm current={brand.name} />

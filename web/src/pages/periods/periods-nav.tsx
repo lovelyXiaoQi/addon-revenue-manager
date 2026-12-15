@@ -29,7 +29,7 @@ export function PeriodsNav() {
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'inline-flex border-b-2 border-transparent py-[9px] text-base whitespace-nowrap text-ink2 transition-colors duration-150 hover:text-ink',
+                  'inline-flex border-b-2 border-transparent py-[9px] text-base whitespace-nowrap text-ink2 transition-colors duration-(--dur-fast) hover:text-ink',
                   active && 'border-acc font-medium text-ink',
                 )}
               >

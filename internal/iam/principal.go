@@ -230,6 +230,40 @@ func (s *Service) liveActor(ctx context.Context, q db.Querier, p *Principal, nod
 	return &fresh, nil
 }
 
+// RequireLiveStepUp 供在别的业务包里排队的敏感操作使用。与发送占位共用事务，重查会话、权限和身份确认。
+func (s *Service) RequireLiveStepUp(ctx context.Context, q db.Querier, p *Principal, node string, others ...string) error {
+	if p == nil {
+		return errNotAuthenticated()
+	}
+	fresh, err := s.liveActor(ctx, q, p, node)
+	if err != nil {
+		return err
+	}
+	if err = fresh.Require(others...); err != nil {
+		return err
+	}
+	return s.requireStepUp(ctx, q, fresh)
+}
+
+// RequireGrantOwner 核对已完成身份确认的持续授权。后台不保存操作者的会话，每次执行均在事务内重读当前权限。
+func (s *Service) RequireGrantOwner(ctx context.Context, q db.Querier, userID int64, nodes ...string) error {
+	u, err := loadUser(ctx, q, userID)
+	if err != nil {
+		return err
+	}
+	if u == nil || !u.IsActive || !u.totpEnabled() || u.MustChangePassword {
+		return apperr.Forbidden()
+	}
+	set, err := loadPerms(ctx, q, userID)
+	if err != nil {
+		return err
+	}
+	if !set.HasAll(nodes...) {
+		return apperr.Forbidden()
+	}
+	return nil
+}
+
 // Me 是当前用户的信息，登录、改密码和 /api/auth/me 都返回它（形状是对前端的约定，见 web/src/types/auth.ts）。
 type Me struct {
 	User        MeUser   `json:"user"`

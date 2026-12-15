@@ -33,6 +33,11 @@ export const PERMISSION_NODES = [
   'uploads.view.all',
   'uploads.review',
   'works.operate',
+  'promotions.view',
+  'promotions.materials.own',
+  'promotions.materials.all',
+  'promotions.apply',
+  'promotions.schedule',
   'sync.manage',
   'settings.netease',
   'settings.notify',
@@ -45,12 +50,12 @@ export const PERMISSION_NODES = [
 export type PermissionNode = (typeof PERMISSION_NODES)[number]
 
 /** 同时有 .own 和 .all 两档的节点族。 */
-export type ScopedFamily = 'balance.view' | 'income.view' | 'payments.view' | 'uploads.view'
+export type ScopedFamily = 'balance.view' | 'income.view' | 'payments.view' | 'promotions.materials' | 'uploads.view'
 
 /** 数据范围：all 看所有成员的，own 只看账号绑定的那位成员的，none 完全不能看。 */
 export type Scope = 'all' | 'own' | 'none'
 
-const FAMILIES: readonly ScopedFamily[] = ['balance.view', 'income.view', 'payments.view', 'uploads.view']
+const FAMILIES: readonly ScopedFamily[] = ['balance.view', 'income.view', 'payments.view', 'promotions.materials', 'uploads.view']
 
 /** 不带 - 的写法 pattern 是否匹配节点 node。 */
 function matches(pattern: string, node: string): boolean {

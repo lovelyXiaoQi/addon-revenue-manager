@@ -44,6 +44,21 @@
   --page-x-shell: 1rem;
   --page-gap: 1rem;
   --panel-x: 0.75rem;
+  /*
+   * 动效（亮暗共用）：时长三档，颜色提示两档；进场减速、退场加速。弹层进出、折叠展开 150，抽屉、对话框换步 200，悬停变色 100；
+   * 轮询带来的整行变化高亮 800、数字变化提示 600（只变底色，不位移）。不用弹簧回弹。CSS 用 duration-(--dur-fast) 这种写法；
+   * Motion 和 JS 动画读 components/motion/tokens.ts（测试核对两边一致）。减少动态效果时 base.css 把 CSS 的压到 0.01ms，
+   * Motion 由 components/motion/scope.tsx 里的 MotionConfig reducedMotion="user" 和各组件自己读同一个媒体查询。
+   */
+  --dur-quick: 100ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-flash: 600ms;
+  --dur-highlight: 800ms;
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* 颜色提示的起始底色：整行变化从 --sel 渐隐；数字变化从 --flash（主色混进面板底色：跟着主色、亮暗变，上面的字都看得清） */
+  --flash: color-mix(in oklab, var(--acc) 22%, var(--surf));
 
   @variant dark {
     color-scheme: dark;

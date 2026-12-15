@@ -34,6 +34,7 @@ cd web && npm run dev                               # 另开一个终端，打�
 | `cmd/arrisctl/` | 成员用的命令行工具和 MCP 服务 |
 | `cmd/neprobe/`、`cmd/qqprobe/` | 网易开发者平台、QQ 机器人协议的探测工具：用自己的凭据运行，出一份脱敏的报告 |
 | `internal/` | 业务包，每个包开头的 `// Package …` 写着它管什么。主要的：`api`（HTTP 层）、`iam` 和 `auth`（账号、登录、权限）、`netease` 和 `accounts`（网易开发者平台和托管的账号）、`catalog`（成员、组件、分成比例）、`flow`（流水和定时拉取）、`ledger`（结算期、分成、打款）、`submissions` 和 `works`（上传审批、作品操作）、`notify`、`qqbot`、`qqchan`、`qqcmd`、`qqai`（通知和 QQ 机器人）、`db`（打开库、迁移） |
+| `internal/promotions/` | 推广位记录、资格、图文裁剪、每周授权和分时排期。人工和定时提交共用单件申请及回读流程，测试使用模拟服务。 |
 | `internal/db/migrations/` | 表结构的迁移，按编号执行 |
 | `web/` | 前端（React + Vite） |
 | `deploy/` | 部署：安装脚本、systemd 单元、防火墙模板、部署手册（`deploy/README.md`）；`deploy/test/` 是脚本的自测 |
@@ -73,6 +74,9 @@ cd web && npm run dev                               # 另开一个终端，打�
 - **使用者是专业人士。**不解释原理，不教操作，不安抚。出错只给事实：什么失败了，一行，必要时带代号或对方的原话。
 - **信息密度向专业交易软件看齐。**表格为主，数字等宽右对齐，单位放表头，时间用紧凑写法，操作收在行内或工具栏。
 - 只保留：不可恢复操作的一句确认；只显示一次的东西（恢复码）的保存动作；贴在输入框上的一行校验错误。非看不可、又无法用结构表达的，放进悬停提示，不常驻。
+- **读取数据的三种时候**（前端）：第一次加载超过 300 毫秒才露出加载行或骨架行（`StateLine`、`Skeleton` 自带这个延迟）；刷新、换条件时
+  旧内容留着，进度只出现在按钮上和面板顶上（`keepPreviousData`，旧内容变淡并标 `aria-busy`），不整块换成加载行；读不出来是一行
+  「读取××失败（代号）」加「重试」（`BlockError`），读网易的写对方的原话，同样带「重试」。
 - 术语统一：
 
   | 用 | 不用 |
@@ -100,7 +104,15 @@ cd web && npm run dev                               # 另开一个终端，打�
 
 ## 提交前的检查
 
-和 CI（`.github/workflows/ci.yml`）一样，本机都跑一遍：
+CI（`.github/workflows/ci.yml`）在推 `main`、提合并请求时运行，分两类：
+
+- 轻量检查：「后端」（gofmt、vet、build、不带 `-race` 的全量测试）、「前端」、「脚本」；
+- 重活：竞态检测（分五份）、「出包」、「链路测试」。
+
+仓库变量 `CI_PROFILE` 设成 `light` 的仓库只跑轻量检查，重活跳过；没设时（fork 出去的仓库也是）跑全套。推 `v` 开头的标签时
+`release.yml` 先调一遍全套检查再出包、建发布，`CI_PROFILE` 是 `light` 时整个跳过。
+
+轻量检查本机都跑一遍：
 
 ```bash
 source scripts/env.sh

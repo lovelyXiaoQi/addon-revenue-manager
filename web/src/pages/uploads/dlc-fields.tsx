@@ -105,7 +105,7 @@ export function MasterSlaves({ dlc }: { dlc: Pick<BaseDLC, 'slaves'> | null | un
   const slaves = dlc?.slaves ?? []
   if (slaves.length === 0) return <span>主包</span>
   return (
-    <details className="group min-w-0">
+    <details className="motion-details group min-w-0">
       <summary className="cursor-pointer select-none">
         主包 <span className="text-ink3">{`· 副包 ${slaves.length} 个`}</span>
       </summary>

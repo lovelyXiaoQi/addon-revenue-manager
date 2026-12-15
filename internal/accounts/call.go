@@ -304,6 +304,11 @@ func (m *Manager) Check(ctx context.Context, id int64) (*Account, error) {
 // check 是 Check、KeepAlive 共用的账号级检查。网易身份还没记过就记下；记过而这次不一样（或没给）算检查失败
 // （账号标 error、记 last_error，调度器不再用它），见 checkIdentity。
 func (m *Manager) check(ctx context.Context, id int64, o callOpts) (outcome, err error) {
+	return m.checkInfo(ctx, id, o, nil)
+}
+
+// checkInfo 让需要身份校验和账号信息的读取共用同一次 users/me。
+func (m *Manager) checkInfo(ctx context.Context, id int64, o callOpts, dst *netease.UserInfo) (outcome, err error) {
 	recorded, err := m.identityOf(ctx, id)
 	if err != nil {
 		return nil, err
@@ -320,6 +325,9 @@ func (m *Manager) check(ctx context.Context, id int64, o callOpts) (outcome, err
 			return err
 		}
 		nickname, identity, payType = info.Nickname, info.UserID, info.PayType
+		if dst != nil {
+			*dst = *info
+		}
 		return nil
 	})
 }

@@ -581,6 +581,11 @@ function Modules({ model }: { model: EstimateModel }) {
                       </span>
                       <span className="text-xs text-ink2 tabular-nums">{formatSharePercent(r.flow_share_bps)}</span>
                     </span>
+                    {/* 手机宽度下小计列在很右边，在固定的首列里另起一行也写一份 */}
+                    <span className="mt-0.5 block pl-6 text-xs font-normal tabular-nums sm:hidden">
+                      {'小计 '}
+                      <Num value={r.subtotal_fen} kind="fen" />
+                    </span>
                   </TableRowHeader>
                   <TableCell numeric>
                     <Num value={r.diamonds} kind="fen" />
@@ -603,7 +608,13 @@ function Modules({ model }: { model: EstimateModel }) {
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableRowHeader>合计</TableRowHeader>
+                <TableRowHeader>
+                  合计
+                  <span className="block text-xs font-normal tabular-nums sm:hidden">
+                    {'小计 '}
+                    <Num value={total.sub} kind="fen" />
+                  </span>
+                </TableRowHeader>
                 <TableCell numeric>
                   <Num value={total.flow} kind="fen" />
                 </TableCell>

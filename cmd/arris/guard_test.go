@@ -14,6 +14,7 @@ import (
 	"arris/internal/db/dbtest"
 	"arris/internal/flow"
 	"arris/internal/iam"
+	"arris/internal/promotions"
 	"arris/internal/secret"
 	"arris/internal/submissions"
 )
@@ -122,11 +123,11 @@ func TestPruneSurvivesAPanickingPart(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(logs, nil))
 	subs := submissions.New(conn, t.TempDir())
 	t.Cleanup(func() { subs.Close() }) // 先于临时目录的清理：Windows 上开着的目录删不掉
-	prune(context.Background(), iam.New(conn, box, config.Config{}), flow.NewStore(conn), nil, subs, log)
+	prune(context.Background(), iam.New(conn, box, config.Config{}), flow.NewStore(conn), nil, subs, &promotions.Store{DB: conn, Now: time.Now}, log)
 	out := logs.String()
 	wantGuarded(t, out, "定期清理 notifications")
 	if !strings.Contains(out, "msg=定期清理") || !strings.Contains(out, "sessions=0") || !strings.Contains(out, "sync_runs=0") ||
-		!strings.Contains(out, "upload_sessions=0") {
+		!strings.Contains(out, "upload_sessions=0") || !strings.Contains(out, "promotion_images=0") {
 		t.Fatalf("别的项照常清理：\n%s", out)
 	}
 }

@@ -10,6 +10,7 @@ import { errorMessage, isApiError } from '@/api/http'
 import { submissionKeys } from '@/api/queries/submissions'
 import { attachPreviewQuery, lifecyclePreviewQuery, pricePreviewQuery, selfTestPreviewQuery, useWork, useWorkOperation, useWorkStep, workKeys, workPreviewQuery, type WorkStep } from '@/api/queries/works'
 import { useAccess } from '@/app/access'
+import { DatePicker } from '@/components/app/date-picker'
 import { DeletedRef } from '@/components/app/deleted-ref'
 import { StateLine } from '@/components/app/empty-state'
 import { Panel, PanelHeader } from '@/components/app/panel'
@@ -20,6 +21,8 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { dayOf } from '@/lib/bjtime'
+import { dayShortcuts } from '@/lib/calendar'
 import { DELETED_ACCOUNT } from '@/lib/deleted'
 import { WorkPicker } from '@/pages/uploads/dlc-fields'
 import { countdownText, neteaseErrorLines } from '@/pages/uploads/send-model'
@@ -287,7 +290,7 @@ function SlavesMissing({ op }: { op: WorkOperation }) {
 /** 「有 N 件副包缺失」：危险色，点开看是哪几件（平台挂过的主包，那次少了原有的副包、定结论时放行过，之后还没看到它们回来）。 */
 export function MissingTag({ missing }: { missing: readonly WorkSlaveEntry[] }) {
   return (
-    <details className="group inline-block align-baseline">
+    <details className="motion-details group inline-block align-baseline">
       <summary className="inline-flex cursor-pointer list-none select-none">
         <StatusTag tone="bad">{`有 ${missing.length} 件副包缺失`}</StatusTag>
       </summary>
@@ -303,7 +306,7 @@ function ResidueDropped({ op }: { op: WorkOperation }) {
   const list = op.residue_dropped
   if (op.kind !== 'attach_master' || list.length === 0) return null
   return (
-    <details className="group text-sm">
+    <details className="motion-details group text-sm">
       <summary className="cursor-pointer text-ink2 select-none">{`名单里原有的 ${list.length} 项（写之前就不在作品列表里）不在了`}</summary>
       <div className="mt-1.5">
         <SlaveList rows={refRows(list)} />
@@ -598,7 +601,7 @@ function OpBody({ op, now }: { op: WorkOperation; now: UnixSeconds }) {
         </section>
       )}
       {attach && op.list_before.length > 0 && missingOf(op).length === 0 && op.residue_dropped.length === 0 && (
-        <details className="group">
+        <details className="motion-details group">
           <summary className="cursor-pointer text-xs text-ink3 select-none">{`写之前主包名下 ${op.list_before.length} 个副包`}</summary>
           <div className="mt-1.5">
             <SlaveList rows={refRows(op.list_before)} />
@@ -613,7 +616,7 @@ function OpBody({ op, now }: { op: WorkOperation; now: UnixSeconds }) {
 function OpRow({ op, now, target }: { op: WorkOperation; now: UnixSeconds; target: boolean }) {
   return (
     <li id={`work-op-${op.id}`} className={cn('scroll-mt-16 border-t border-line', target && 'bg-sel')}>
-      <details className="group">
+      <details className="motion-details group">
         <summary className="flex cursor-pointer items-center px-(--panel-x) py-2 select-none hover:bg-hover">
           {/* 点这一行是展开：时刻只是文字（完整时间在 title） */}
           <InsideControl>
@@ -916,7 +919,7 @@ function AttachPreview({ preview, selfId }: { preview: WorkPreview; selfId: stri
       <code className="font-mono text-sm break-all text-ink">{`${preview.method} ${preview.path}`}</code>
       {preview.other_keys && <p className="text-xs break-words text-ink3">{`其余的键：${preview.other_keys}`}</p>}
       {preview.dlc_info && (
-        <details className="group">
+        <details className="motion-details group">
           <summary className="cursor-pointer text-xs text-ink3 select-none">dlc_info 原文</summary>
           <pre className="mt-1 max-h-60 overflow-auto rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono text-xs break-all whitespace-pre-wrap text-ink">
             {JSON.stringify(preview.dlc_info, null, 2)}
@@ -1180,16 +1183,16 @@ function LifecycleDialog({
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor={dateId}>日期</Label>
-                  <Input
-                    id={dateId}
-                    type="date"
+                  <DatePicker
+                    aria={{ id: dateId, 'aria-invalid': check.problem !== null || fieldError('appoint') !== null || undefined }}
                     value={when.date}
-                    min={range.min}
-                    max={range.max}
+                    today={dayOf(now)}
+                    limits={range}
+                    shortcuts={dayShortcuts(dayOf(now), ['today', 'tomorrow'], range)}
+                    label="日期"
                     disabled={pending}
-                    aria-invalid={check.problem !== null || fieldError('appoint') !== null || undefined}
-                    onChange={(e) => setWhen((x) => ({ ...x, date: e.target.value }))}
-                    className="w-40 tabular-nums"
+                    className="h-8 w-40 justify-start"
+                    onChange={(date) => setWhen((x) => ({ ...x, date }))}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -1227,7 +1230,7 @@ function LifecycleDialog({
             <StateLine
               kind="error"
               action={
-                <Button size="sm" onClick={() => void preview.refetch()}>
+                <Button size="sm" onClick={() => void preview.refetch()} loading={preview.isFetching}>
                   重试
                 </Button>
               }
@@ -1395,7 +1398,7 @@ function ChangePriceDialog({
             <StateLine
               kind="error"
               action={
-                <Button size="sm" onClick={() => void preview.refetch()}>
+                <Button size="sm" onClick={() => void preview.refetch()} loading={preview.isFetching}>
                   重试
                 </Button>
               }
@@ -1734,7 +1737,7 @@ function OpCard({
       )}
       {op.state === 'queue_confirm' && op.blockers.length > 0 && <Blockers list={op.blockers} />}
       <OpBody op={op} now={now} />
-      <details className="group">
+      <details className="motion-details group">
         <summary className="cursor-pointer text-xs text-ink3 select-none">发出去的正文与网易的回复</summary>
         <div className="mt-1.5 flex flex-col gap-2">
           <RequestBody op={op} />
@@ -1840,7 +1843,7 @@ function WorkPanelBody({ listingId, submissionId, title, suggestedMaster }: { li
       <StateLine
         kind="error"
         action={
-          <Button size="sm" onClick={() => void work.refetch()}>
+          <Button size="sm" onClick={() => void work.refetch()} loading={work.isFetching}>
             重试
           </Button>
         }
@@ -1902,7 +1905,7 @@ function WorkPanelBody({ listingId, submissionId, title, suggestedMaster }: { li
           {deleted === null && <ReviewSection listingId={listingId} />}
           {blocked.length > 0 && <div className="flex flex-col gap-1.5">{blocked.map(blockRow)}</div>}
           {others.length > 0 && (
-            <details className="group">
+            <details className="motion-details group">
               <summary className="cursor-pointer text-xs text-ink3 select-none" title={isSelfTesting(view.status) ? SELF_TEST_HINT : undefined}>{`其余操作 · ${others.map(kindLabel).join('、')}`}</summary>
               <div className="mt-1.5 flex flex-col gap-1.5">{others.map(blockRow)}</div>
             </details>

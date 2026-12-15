@@ -67,7 +67,10 @@ var StopKinds = []string{KindSendUnknown, KindUncertainCreates, KindWorkOpUnknow
 //     Count（少了几件）、At（那次做成的时刻）；
 //   - 传到网易还没提审：ListingID / ComponentID / ComponentName、AccountID / AccountLabel、Platform、SubmissionID、At（传到网易的
 //     时刻）、MasterNotAttached；
-//   - 审核通过还没上架：ListingID / ComponentID / ComponentName、AccountID / AccountLabel、Platform、At（看到审核通过的时刻）。
+//   - 审核通过还没上架：ListingID / ComponentID / ComponentName、AccountID / AccountLabel、Platform、At（看到审核通过的时刻）；
+//   - 推广位的几类（promotions.go）：AccountID / AccountLabel、ComponentID / ComponentName（作品名）、ItemID、Platform、StartTime、
+//     At、PromotionID（网易待更正没有）、ValidUntil（等待二次确认、二次确认已过期、可重试的未提交的截止）、ReleaseAt、
+//     ApplicationID、Code（结果不明而回执和记录对不上时是 receipt_conflict）。
 type Entry struct {
 	SubmissionID      int64
 	SubmissionKind    string
@@ -96,6 +99,13 @@ type Entry struct {
 	RelatedChangedVersionOnly bool
 	// OwnerMemberID：组件的负责人（审核驳回未处理按它给负责人看，b106）；没有时 0。
 	OwnerMemberID int64
+	// 推广位的几类（promotions.go）：本地申请操作的编号（网易待更正没有）、作品 ID、展示周（北京周一零时的 Unix 秒）、
+	// 可以核实未受理的时刻（结果不明才有）、网易的申请编号（网易待更正，或结果不明时回执里的）。截止写在 ValidUntil。
+	PromotionID   string
+	ItemID        string
+	StartTime     int64
+	ReleaseAt     int64
+	ApplicationID string
 }
 
 // Group 是一类：有的才给。

@@ -11,6 +11,7 @@ import { SortHead } from '@/components/app/sort-head'
 import { StatusTag } from '@/components/app/status-tag'
 import { useTableSort } from '@/components/app/use-table-sort'
 import { Badge } from '@/components/ui/badge'
+import { CollapseRow } from '@/components/ui/collapse'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCaption, TableCell, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
 import { PLACEHOLDER, formatMonthDay, formatSharePercent, ratioBps } from '@/lib/format'
@@ -156,20 +157,18 @@ function ExpandButton({ open, controls, onToggle, label }: { open: boolean; cont
       onClick={onToggle}
       className="-ml-1 inline-flex items-center rounded-sm px-1 hover:text-acc"
     >
-      <IconChevronDown className={cn('size-3.5 text-ink3 transition-transform duration-150', !open && '-rotate-90')} />
+      <IconChevronDown className={cn('size-3.5 text-ink3 transition-transform duration-(--dur-fast)', !open && '-rotate-90')} />
     </button>
   )
 }
 
 type Breakdown = { key: string; what: string; title?: string; where: string; ratio: string; fen: number }
 
-function BreakdownRow({ id, items, colSpan }: { id: string; items: readonly Breakdown[]; colSpan: number }) {
+function BreakdownRow({ open, id, items, colSpan }: { open: boolean; id: string; items: readonly Breakdown[]; colSpan: number }) {
   return (
-    <TableRow id={id} className="[tbody>&]:hover:bg-transparent">
-      <TableCell colSpan={colSpan} className="bg-bg px-(--panel-x) py-2 whitespace-normal">
-        <BreakdownTable items={items} />
-      </TableCell>
-    </TableRow>
+    <CollapseRow open={open} id={id} colSpan={colSpan} bodyClassName="bg-bg px-(--panel-x) py-2 text-sm whitespace-normal">
+      <BreakdownTable items={items} />
+    </CollapseRow>
   )
 }
 
@@ -255,7 +254,7 @@ function MemberRow({ name, fen, share, items, muted = false }: { name: React.Rea
         </TableCell>
         <TableCell>{share === null ? null : <ShareBar bps={share} showValue />}</TableCell>
       </TableRow>
-      {open && <BreakdownRow id={id} items={items} colSpan={3} />}
+      <BreakdownRow open={open} id={id} items={items} colSpan={3} />
     </>
   )
 }

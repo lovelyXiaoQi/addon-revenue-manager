@@ -9,6 +9,7 @@ import { TopbarActions } from '@/app/shell/topbar-slots'
 import { PageContent } from '@/components/app/page'
 import { UrlTabs, UrlTabsList, type UrlTabItem } from '@/components/app/url-tabs'
 import { useRememberedParams } from '@/components/app/use-remembered-params'
+import { useUserListChanges } from '@/components/motion/list-changes'
 import { TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -64,6 +65,8 @@ function NotifyContent() {
   const channels = useSuspenseQuery(notifyChannelsQuery()).data
   const [target, setTarget] = useState<ChannelTarget | null>(null)
   const [deleting, setDeleting] = useState<number | null>(null)
+  // 亲手新建的渠道高亮一次，删掉的淡出收起
+  const changes = useUserListChanges(channels.map((c) => c.id), { adding: target?.mode === 'create', removing: deleting })
   /** QQ 机器人那一块在等群里确认（状态刷新得更勤）。 */
   const [waitingTarget, setWaitingTarget] = useState(false)
   const qq = useQqBot({ waitingTarget })
@@ -101,6 +104,7 @@ function NotifyContent() {
               qqBot={qq.data}
               onEdit={(channel, focus) => setTarget({ mode: 'edit', channel, focus })}
               onDelete={(channel) => setDeleting(channel.id)}
+              changes={changes}
             />
           )}
           <QqPanel

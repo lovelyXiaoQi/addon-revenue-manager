@@ -7,9 +7,12 @@ import { liveNowSeconds } from '@/api/clock'
 import { errorMessage, isApiError } from '@/api/http'
 import { usePrincipal, useCreateToken, useRevokeToken, useTokens } from '@/api/queries/auth'
 import { usePermissions } from '@/app/permissions'
+import { BlockError } from '@/components/app/block-boundary'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { StateLine } from '@/components/app/empty-state'
 import { Panel, PanelHeader } from '@/components/app/panel'
+import { DialogStepHeight } from '@/components/motion/dialog-step'
+import { useUserListChanges } from '@/components/motion/list-changes'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -263,30 +266,42 @@ function CreateForm({ scopes, onCreated, onNeedTotp }: { scopes: TokenScope[]; o
   )
 }
 
-/** 新建的对话框：先是表单，建好之后同一个对话框里换成明文；关掉即丢。 */
-function CreateDialog({ open, scopes, onClose, onNeedTotp }: { open: boolean; scopes: TokenScope[]; onClose: () => void; onNeedTotp: () => void }) {
+/** 新建的对话框：先是表单，建好之后同一个对话框里换成明文（高度平滑过渡）；关掉即丢。关掉时告诉外面建好的是哪一个。 */
+function CreateDialog({
+  open,
+  scopes,
+  onClose,
+  onNeedTotp,
+}: {
+  open: boolean
+  scopes: TokenScope[]
+  onClose: (createdId: number | null) => void
+  onNeedTotp: () => void
+}) {
   const [created, setCreated] = useState<{ token: AccessToken; secret: string } | null>(null)
   const close = () => {
     setCreated(null)
-    onClose()
+    onClose(created?.token.id ?? null)
   }
   return (
     <GuardedDialog open={open} onClose={close}>
       <DialogContent className="max-w-md">
-        {created ? (
-          <SecretView token={created.token} secret={created.secret} onDone={close} />
-        ) : (
-          open && (
-            <CreateForm
-              scopes={scopes}
-              onCreated={setCreated}
-              onNeedTotp={() => {
-                close()
-                onNeedTotp()
-              }}
-            />
-          )
-        )}
+        <DialogStepHeight step={created ? 'secret' : 'form'}>
+          {created ? (
+            <SecretView token={created.token} secret={created.secret} onDone={close} />
+          ) : (
+            open && (
+              <CreateForm
+                scopes={scopes}
+                onCreated={setCreated}
+                onNeedTotp={() => {
+                  close()
+                  onNeedTotp()
+                }}
+              />
+            )
+          )}
+        </DialogStepHeight>
       </DialogContent>
     </GuardedDialog>
   )
@@ -303,6 +318,8 @@ export function TokensPanel() {
   const [revoking, setRevoking] = useState<AccessToken | null>(null)
   const revoke = useRevokeToken({ onError: (error) => toast.error(errorMessage(error, '吊销失败')) })
   const list = tokens.data ?? []
+  // 新建的那一个在对话框关掉之后高亮一次（建好时它在对话框后面），吊销的那一个换了位置、高亮一次
+  const changes = useUserListChanges(list.map((t) => t.id))
   const active = activeCount(list)
   const full = active >= MAX_ACTIVE_TOKENS
   const now = liveNowSeconds()
@@ -311,19 +328,19 @@ export function TokensPanel() {
   if (tokens.isPending) body = <StateLine kind="loading">正在读取访问令牌…</StateLine>
   else if (tokens.isError) {
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => tokens.refetch()} loading={tokens.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        {errorMessage(tokens.error, '读取访问令牌失败')}
-      </StateLine>
+      <BlockError what="访问令牌" error={tokens.error} onRetry={() => void tokens.refetch()} retrying={tokens.isFetching} />
     )
   } else if (list.length > 0) {
-    body = <TokensTable tokens={list} now={now} caption="我的访问令牌" onRevoke={setRevoking} revokingId={revoke.isPending ? (revoke.variables ?? null) : null} />
+    body = (
+      <TokensTable
+        tokens={list}
+        now={now}
+        caption="我的访问令牌"
+        onRevoke={setRevoking}
+        revokingId={revoke.isPending ? (revoke.variables ?? null) : null}
+        changes={changes}
+      />
+    )
   }
 
   return (
@@ -344,7 +361,15 @@ export function TokensPanel() {
         }
       />
       {body}
-      <CreateDialog open={creating} scopes={scopes} onClose={() => setCreating(false)} onNeedTotp={() => setGate(true)} />
+      <CreateDialog
+        open={creating}
+        scopes={scopes}
+        onClose={(createdId) => {
+          if (createdId !== null) changes.markChanged(createdId)
+          setCreating(false)
+        }}
+        onNeedTotp={() => setGate(true)}
+      />
       <TotpGate open={gate} onClose={() => setGate(false)} />
       <ConfirmDialog
         open={revoking !== null}
@@ -359,6 +384,7 @@ export function TokensPanel() {
           const target = revoking
           revoke.mutate(target.id, {
             onSuccess: () => {
+              changes.markChanged(target.id)
               setRevoking(null)
               toast.success(`已吊销「${target.name}」`)
             },

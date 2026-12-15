@@ -30,6 +30,7 @@ import (
 	"arris/internal/netease"
 	"arris/internal/notify"
 	"arris/internal/pending"
+	"arris/internal/promotions"
 	"arris/internal/qqai"
 	"arris/internal/qqchan"
 	"arris/internal/qqcmd"
@@ -214,8 +215,10 @@ func (a *app) serveConfig(ctx context.Context, cfg config.Config, ready func(net
 	defer closeFiles()
 	clients := &clientdist.Store{Dir: clientsDir(cfg), Log: log, Fallback: version}
 	go clients.Manifest() // 先把客户端的摘要算好（几十 MB），第一个来取的人不用等
+	// 推广素材：接口和每天的定期清理（放掉旧版本的源图、删没人引用的宣传图）共用一个。
+	promos := &promotions.Store{DB: cat.DB, Now: cat.Now, Audit: api.AuditHook(cat.Now)}
 	srv, err := api.New(api.Deps{Config: cfg, IAM: svc, Catalog: cat, Flow: fl, Ledger: led, Accounts: mgr, Syncer: syncer,
-		Notify: notes, QQ: qq, QQAI: ai, Submissions: subs, Works: ops, Statements: stmts, Connection: netConn, Clients: clients, Frontend: files,
+		Notify: notes, QQ: qq, QQAI: ai, Submissions: subs, Works: ops, Statements: stmts, Promotions: promos, Connection: netConn, Clients: clients, Frontend: files,
 		FrontendLive: cfg.FrontendDist != "", Logger: log, Version: version})
 	if err != nil {
 		return err
@@ -226,7 +229,8 @@ func (a *app) serveConfig(ctx context.Context, cfg config.Config, ready func(net
 	if err != nil {
 		return fmt.Errorf("监听 %s: %w", cfg.Listen, err)
 	}
-	bg := a.startBackground(ctx, svc, syncer, mgr, events, notes, qq, subs, ops, log)
+	bg := a.startBackground(ctx, svc, syncer, mgr, events, notes, qq, subs, ops, promos, log)
+	bg.wg.Go(func() { srv.RunPromotionSchedule(ctx) })
 	// 启动时按库里已有的结算单填一次到账（读结算单按"上次读成功 + 6 小时"，重启之后不一定马上读）：在后台跑，不挡启动。
 	bg.wg.Go(func() { fillBankOnStart(ctx, led, log) })
 	// stopWork 叫停所有后台的拉取并等它们结束。定时拉取和立即拉取的任务都要先取消、再等：同一个网易账号的拉取在
@@ -354,11 +358,12 @@ type background struct {
 // 第一次保活、通知的第一次对照都马上开始（在各自的 goroutine 里，不耽误服务启动）。QQ 机器人在通知之后启动：
 // 按库里的配置连长连接（没配置、停用、终态时不连）；启动出错、出程序错误只记日志，服务照常运行。
 func (a *app) startBackground(ctx context.Context, svc *iam.Service, syncer *flow.Syncer, mgr *accounts.Manager,
-	events *eventAudit, notes *notify.Service, qq *qqchan.Runtime, subs *submissions.Store, ops *works.Store, log *slog.Logger) *background {
+	events *eventAudit, notes *notify.Service, qq *qqchan.Runtime, subs *submissions.Store, ops *works.Store, promos *promotions.Store,
+	log *slog.Logger) *background {
 	loops, cancel := context.WithCancel(ctx)
 	b := &background{cancel: cancel, events: events, notes: notes, qq: qq, log: log}
-	prune(loops, svc, syncer.Store, notes, subs, log)
-	b.wg.Go(func() { pruneDaily(loops, svc, syncer.Store, notes, subs, log) })
+	prune(loops, svc, syncer.Store, notes, subs, promos, log)
+	b.wg.Go(func() { pruneDaily(loops, svc, syncer.Store, notes, subs, promos, log) })
 	tick := cmp.Or(a.syncTick, syncTick)
 	every := cmp.Or(a.keepAliveEvery, keepAliveInterval)
 	b.wg.Go(func() { syncer.Loop(loops, tick) })
@@ -664,9 +669,11 @@ func recoverUploads(ctx context.Context, subs *submissions.Store, log *slog.Logg
 
 // prune 清理过期会话、过期的已识别设备标记、30 天前的登录记录、90 天前的登录失败审计（iam.Service.Prune），
 // 400 天前的拉取记录，90 天前的通知（notify.Retention，送达记录跟着删），180 天没再看到的站内消息、首页新闻的
-// 去重记录（notify.SeenRetention），过期的上传会话（连同临时文件）和撤销满 14 天的提交的文件（submissions.Store.Prune）。
+// 去重记录（notify.SeenRetention），过期的上传会话（连同临时文件）和撤销满 14 天的提交的文件（submissions.Store.Prune），
+// 推广素材里被新版本取代满 30 天的旧版本的源图和没人引用的宣传图（promotions.Store.PruneImages）。
 // 一项出错不耽误另一项；某一项 panic 了（兜底，见 internal/guard）也一样，记一行 ERROR，别的照常清。
-func prune(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *notify.Service, subs *submissions.Store, log *slog.Logger) {
+func prune(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *notify.Service, subs *submissions.Store, promos *promotions.Store,
+	log *slog.Logger) {
 	var g guard.Guard
 	var done []any
 	part := func(name string, fn func() ([]any, error)) {
@@ -700,6 +707,10 @@ func prune(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *notify.
 		st, err := subs.Prune(ctx)
 		return []any{"upload_sessions", st.ExpiredSessions, "purged_submissions", st.Submissions, "purged_files", st.Files}, err
 	})
+	part("promotion_images", func() ([]any, error) {
+		st, err := promos.PruneImages(ctx)
+		return []any{"promotion_sources_released", st.Released, "promotion_images", st.Deleted}, err
+	})
 	if len(done) > 0 {
 		log.Info("定期清理", done...)
 	}
@@ -707,7 +718,8 @@ func prune(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *notify.
 
 // pruneDaily 每天清理一次，直到 ctx 取消。过期的上传会话另外每 submissions.SessionPruneEvery（一小时）收一次：它们的临时文件在
 // 被收走之前照样占着盘（评审 M2），等一天太久。同一个循环里按小时走，满一天做一次完整的清理。
-func pruneDaily(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *notify.Service, subs *submissions.Store, log *slog.Logger) {
+func pruneDaily(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *notify.Service, subs *submissions.Store,
+	promos *promotions.Store, log *slog.Logger) {
 	t := time.NewTicker(submissions.SessionPruneEvery)
 	defer t.Stop()
 	perDay := max(int(pruneInterval/submissions.SessionPruneEvery), 1)
@@ -717,7 +729,7 @@ func pruneDaily(ctx context.Context, svc *iam.Service, fl *flow.Store, notes *no
 			return
 		case <-t.C:
 			if tick%perDay == 0 {
-				prune(ctx, svc, fl, notes, subs, log)
+				prune(ctx, svc, fl, notes, subs, promos, log)
 				continue
 			}
 			pruneUploadSessions(ctx, subs, log)

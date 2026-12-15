@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 
 import { errorMessage, isApiError } from '@/api/http'
 import { useCreateSubmission, useSubmissionOptions } from '@/api/queries/submissions'
+import { BlockError } from '@/components/app/block-boundary'
 import { StateLine } from '@/components/app/empty-state'
 import { FormError } from '@/components/app/form-field'
 import { StatusTag } from '@/components/app/status-tag'
@@ -231,16 +232,7 @@ export function NewSubmissionDialog({ open, onClose }: { open: boolean; onClose:
   else if (options.isError) {
     body = (
       <DialogBody>
-        <StateLine
-          kind="error"
-          action={
-            <Button size="sm" onClick={() => void options.refetch()} loading={options.isFetching}>
-              重试
-            </Button>
-          }
-        >
-          读取选项失败{isApiError(options.error) ? `（${options.error.code}）` : ''}
-        </StateLine>
+        <BlockError what="选项" error={options.error} onRetry={() => void options.refetch()} retrying={options.isFetching} />
       </DialogBody>
     )
   } else {

@@ -2,10 +2,12 @@
  * 待处理事项每一项怎么写（components/app/todo-list.tsx 用）：状态、对象、事实、第二行、行尾的动作和链接。服务端只给结构化的
  * 数据，文字在这里组织。不涉及 React，node --test 可以直接加载（运行时只用相对路径 + .ts 导入）。
  * 发往网易、作品操作停下来等人的十二类（StopTodo）每类一行、能展开看每一件：describeStopEntry 写每一件的要点和链接。
+ * 推广位停下来等人的五类（PromotionTodo）同样每类一行、能展开：describePromotionEntry；侧栏「推广位」的角标见 promotionsBadge。
  */
 import type { UnixSeconds } from '@/types/common'
-import type { StopEntry, StopKind, StopTodo, Todo } from '@/types/overview'
+import type { PromotionEntry, PromotionKind, PromotionTodo, StopEntry, StopKind, StopTodo, Todo } from '@/types/overview'
 
+import { dayOf } from '../../lib/bjtime.ts'
 import { formatClock, formatDaysLeft, formatMonthDay, formatStamp } from '../../lib/format.ts'
 import { problemLabel } from '../../pages/system/notify-qq-model.ts'
 import { errorLabel as sendErrorLabel } from '../../pages/uploads/send-model.ts'
@@ -31,6 +33,8 @@ export type TodoView = {
   object: string
   /** 事实：期限、次数、哪几个账号。 */
   fact?: string
+  /** 事实要醒目（截止快到了）。 */
+  factUrgent?: boolean
   /** 第二行：最近一次失败的时间和原话。 */
   detail?: string
   action: string
@@ -50,6 +54,7 @@ function accountDetail(todo: { last_error: string; last_error_at: UnixSeconds | 
 }
 
 export function describeTodo(todo: Todo, now: UnixSeconds): TodoView {
+  if (isPromotionTodo(todo)) return describePromotionTodo(todo, now)
   if (isStopTodo(todo)) {
     return {
       status: todo.urgent ? 'failed' : 'pendingReview',
@@ -164,7 +169,7 @@ export function describeTodo(todo: Todo, now: UnixSeconds): TodoView {
 
 /** 列表里每一项的键：同一类里分得开就行。 */
 export function todoKey(todo: Todo): string {
-  if (isStopTodo(todo)) return todo.kind
+  if (isGroupTodo(todo)) return todo.kind
   switch (todo.kind) {
     case 'account_expired':
     case 'account_error':
@@ -214,9 +219,9 @@ export const STOP_TITLE: Readonly<Record<StopKind, string>> = {
 
 export const isStopTodo = (todo: Todo): todo is StopTodo => Object.hasOwn(STOP_TITLE, todo.kind)
 
-const isUrgent = (t: Todo) => isStopTodo(t) && t.urgent
+const isUrgent = (t: Todo) => isGroupTodo(t) && t.urgent
 
-/** 要紧的排前面（同一档里照服务端给的先后）：发往网易、作品操作里有要紧的那几类。 */
+/** 要紧的排前面（同一档里照服务端给的先后）：发往网易、作品操作、推广位里有要紧的那几类。 */
 export function urgentFirst(todos: readonly Todo[]): Todo[] {
   return [...todos.filter(isUrgent), ...todos.filter((t) => !isUrgent(t))]
 }
@@ -330,4 +335,147 @@ export function describeStopEntry(kind: StopKind, e: StopEntry, now: UnixSeconds
     at: e.at > 0 ? formatStamp(e.at, now) : '',
     to: stopEntryTo(kind, e),
   }
+}
+
+// ───────────────────────── 推广位停下来等人的五类 ─────────────────────────
+
+/** 五类的短标题：和推广位页面的说法一致。 */
+export const PROMOTION_TITLE: Readonly<Record<PromotionKind, string>> = {
+  promotion_confirm: '等待二次确认',
+  promotion_confirm_expired: '确认已过期',
+  promotion_unknown: '结果不明',
+  promotion_retry: '可重试',
+  promotion_to_modify: '网易待更正',
+}
+
+export const isPromotionTodo = (todo: Todo): todo is PromotionTodo => Object.hasOwn(PROMOTION_TITLE, todo.kind)
+
+/** 每类一行、能展开看每一件的那些：发往网易、作品操作的十二类和推广位的五类。 */
+export type GroupTodo = StopTodo | PromotionTodo
+
+export const isGroupTodo = (todo: Todo): todo is GroupTodo => isStopTodo(todo) || isPromotionTodo(todo)
+
+/** 离确认截止不到这么久算快到了（确认的窗口一般只有 10 分钟）。 */
+export const CONFIRM_SOON = 5 * 60
+/** 离可重试的时段结束不到这么久算快到了。 */
+export const RETRY_SOON = 30 * 60
+
+/** 这一件的截止快到了（还没过）：等待二次确认不到 5 分钟、可重试不到 30 分钟。 */
+export function deadlineSoon(kind: PromotionKind, e: PromotionEntry, now: UnixSeconds): boolean {
+  if (e.valid_until === null || e.valid_until <= now) return false
+  if (kind === 'promotion_confirm') return e.valid_until - now < CONFIRM_SOON
+  if (kind === 'promotion_retry') return e.valid_until - now < RETRY_SOON
+  return false
+}
+
+/** 还剩几分钟（不足一分钟按一分钟）。 */
+const minutesLeft = (until: UnixSeconds, now: UnixSeconds) => Math.max(1, Math.ceil((until - now) / 60))
+
+/** 一类的那一行：要紧的、有截止快到了的标红；有截止的写最早的那个截止，别的写从什么时候起。 */
+function describePromotionTodo(todo: PromotionTodo, now: UnixSeconds): TodoView {
+  const soon = todo.entries.some((e) => deadlineSoon(todo.kind, e, now))
+  const deadlines = todo.entries.map((e) => e.valid_until).filter((v): v is UnixSeconds => v !== null && v > now)
+  const first = deadlines.length > 0 ? Math.min(...deadlines) : null
+  let fact: string | undefined
+  if ((todo.kind === 'promotion_confirm' || todo.kind === 'promotion_retry') && first !== null) {
+    fact = soon ? `还剩 ${minutesLeft(first, now)} 分钟` : `最早 ${formatStamp(first, now)} 截止`
+  } else if (todo.kind !== 'promotion_to_modify' && todo.since > 0) {
+    fact = `${formatStamp(todo.since, now)} 起`
+  }
+  return {
+    status: todo.urgent || soon ? 'failed' : 'pendingReview',
+    tag: PROMOTION_TITLE[todo.kind],
+    object: `${todo.count} ${todo.kind === 'promotion_to_modify' ? '条' : '件'}`,
+    fact,
+    factUrgent: soon || undefined,
+    action: '展开',
+    to: '',
+  }
+}
+
+/** 点一件去推广位页面的那个账号：可重试的在排期预演（时段在那里），别的在申请记录（单件申请的进度和网易的记录都在那里）。 */
+export function promotionEntryTo(kind: PromotionKind, e: PromotionEntry): string {
+  return `/promotions?account=${e.account_id}&tab=${kind === 'promotion_retry' ? 'preview' : 'records'}`
+}
+
+/** 一件的要点：展示周、截止（快到了的写还剩几分钟、标红）、结果不明能不能核实、网易的申请号。 */
+export function describePromotionEntry(kind: PromotionKind, e: PromotionEntry, now: UnixSeconds): StopEntryView {
+  const points: StopPoint[] = []
+  const point = (text: string, tone: StopPoint['tone'] = 'plain') => text && points.push({ text, tone })
+  if (e.start_time !== null) point(`${formatMonthDay(dayOf(e.start_time))} 周`)
+  const until = e.valid_until
+  switch (kind) {
+    case 'promotion_confirm':
+      if (until !== null) {
+        if (until <= now) point('确认已过期', 'bad')
+        else if (deadlineSoon(kind, e, now)) point(`还剩 ${minutesLeft(until, now)} 分钟确认`, 'bad')
+        else point(`${formatStamp(until, now)} 前确认`)
+      }
+      break
+    case 'promotion_confirm_expired':
+      if (until !== null) point(`${formatStamp(until, now)} 已过期`)
+      point('取消后才能继续申请', 'warn')
+      break
+    case 'promotion_unknown':
+      if (e.code === 'receipt_conflict') point('回执和网易记录对不上', 'bad')
+      if (e.release_at !== null) point(now >= e.release_at ? '可以核实未受理' : `${formatStamp(e.release_at, now)} 后可核实未受理`)
+      if (e.application_id) point(`回执 ${e.application_id}`)
+      break
+    case 'promotion_retry':
+      if (until !== null) {
+        if (deadlineSoon(kind, e, now)) point(`还剩 ${minutesLeft(until, now)} 分钟可重试`, 'bad')
+        else if (until > now) point(`${formatStamp(until, now)} 前可重试`)
+      }
+      break
+    case 'promotion_to_modify':
+      if (e.application_id) point(`申请号 ${e.application_id}`)
+      break
+  }
+  return {
+    name: e.component_name || e.item_id || '—',
+    ref: '',
+    where: [e.account_label, platformText(e.platform)].filter(Boolean).join(' · '),
+    points,
+    at: e.at > 0 ? formatStamp(e.at, now) : '',
+    to: promotionEntryTo(kind, e),
+  }
+}
+
+/** 一类里的每一件（展开后列出来）。 */
+export function groupEntries(todo: GroupTodo, now: UnixSeconds): (StopEntryView & { key: string; urgent: boolean })[] {
+  if (isPromotionTodo(todo)) {
+    return todo.entries.map((e, i) => ({
+      ...describePromotionEntry(todo.kind, e, now),
+      key: `${e.promotion_id || e.application_id}-${e.account_id}-${i}`,
+      urgent: e.urgent || deadlineSoon(todo.kind, e, now),
+    }))
+  }
+  return todo.entries.map((e, i) => ({
+    ...describeStopEntry(todo.kind, e, now),
+    key: `${e.submission_id ?? ''}-${e.operation_id ?? ''}-${e.listing_id ?? ''}-${e.account_id}-${i}`,
+    urgent: e.urgent,
+  }))
+}
+
+export type PromotionsBadge = {
+  /** 五类的件数之和（同服务端 pending.PromotionCount）。 */
+  count: number
+  /** 有要紧的（等待二次确认、确认已过期、结果不明），或者有截止快到了的。 */
+  urgent: boolean
+  /** 悬停看各几件：「1 件等待二次确认、7 条网易待更正」。 */
+  title: string
+}
+
+/** 侧栏「推广位」旁的提醒：五类的件数之和；一件都没有时 count 为 0。 */
+export function promotionsBadge(todos: readonly Todo[], now: UnixSeconds): PromotionsBadge {
+  let count = 0
+  let urgent = false
+  const parts: string[] = []
+  for (const t of todos) {
+    if (!isPromotionTodo(t) || t.count <= 0) continue
+    count += t.count
+    urgent ||= t.urgent || t.entries.some((e) => deadlineSoon(t.kind, e, now))
+    parts.push(`${t.count} ${t.kind === 'promotion_to_modify' ? '条' : '件'}${PROMOTION_TITLE[t.kind]}`)
+  }
+  return { count, urgent, title: parts.join('、') }
 }

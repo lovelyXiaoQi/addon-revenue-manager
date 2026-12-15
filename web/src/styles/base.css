@@ -81,6 +81,22 @@
     cursor: pointer;
   }
 
+  /*
+   * 第一次加载的占位（骨架块、「正在读取…」那一行）晚 300 毫秒才露出来：快的请求不闪一下（CONTRIBUTING.md「界面」）。
+   * 一开始就占着位置（visibility，不是 display），露出来时版面不动；不是过渡动画，减弱动效时照样晚 300 毫秒。
+   */
+  [data-slot='skeleton'],
+  [data-slot='state-line'][aria-busy='true'] {
+    transition: visibility 0s linear 300ms;
+  }
+
+  @starting-style {
+    [data-slot='skeleton'],
+    [data-slot='state-line'][aria-busy='true'] {
+      visibility: hidden;
+    }
+  }
+
   /* 切换深浅色的那一帧不要过渡，否则所有带 transition-colors 的元素一起慢慢变色（app/theme-provider.tsx） */
   :root[data-theme-switching] *,
   :root[data-theme-switching] ::before,
@@ -96,6 +112,24 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+
+    /*
+     * 通配符 * 匹配不到的伪元素：进度条的值（上传、发送的进度条有宽度过渡）、<details> 的内容区。各写一条：写在一个选择器列表里时，
+     * 浏览器认不出其中一个（别家的前缀）就整条丢掉
+     */
+    ::-webkit-progress-value {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+
+    ::-moz-progress-bar {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+
+    ::details-content {
+      transition-duration: 0.01ms !important;
     }
   }
 }

@@ -64,6 +64,11 @@ var registry = [...]Node{
 	// 只剩他一个时才能批自己的，见 internal/submissions 的 SelfApprovalAllowed）。不是 .own / .all 那种数据范围（没有 .all）。
 	{Key: "uploads.review.own", Label: "批准自己的提交", Group: "上传", Privileged: true},
 	{Key: "works.operate", Label: "提审、撤回、自测、上架、预约上架、改价", Group: "上传", Privileged: true},
+	{Key: "promotions.view", Label: "查看各网易账号的推广位申请记录、资格和排期预演", Group: "上传"},
+	{Key: "promotions.materials.own", Label: "维护自己负责的组件推广素材", Group: "上传"},
+	{Key: "promotions.materials.all", Label: "维护全部推广素材和账号预演规则", Group: "上传"},
+	{Key: "promotions.apply", Label: "核对图文、上传并申请单件推广位", Group: "上传", Privileged: true},
+	{Key: "promotions.schedule", Label: "授权、暂停每周自动申请推广位", Group: "上传", Privileged: true},
 	{Key: "sync.manage", Label: "设置拉取计划、手动拉取流水", Group: "系统", Privileged: true},
 	{Key: "settings.netease", Label: "管理网易开发者账号", Group: "系统", Privileged: true},
 	// 通知渠道的 webhook 地址和签名密钥是能往团队群里发消息的凭据，改了地址还能把通知（成员名、账号状态）引到别的群：

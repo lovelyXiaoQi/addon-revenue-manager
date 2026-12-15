@@ -38,7 +38,7 @@ function PasswordInput({ className, containerClassName, disabled, ...props }: Pa
         title={visible ? '隐藏密码' : '显示密码'}
         disabled={disabled}
         onClick={() => setVisible((v) => !v)}
-        className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-md text-ink3 transition-colors duration-150 hover:text-ink disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-offset-[-2px]"
+        className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-md text-ink3 transition-colors duration-(--dur-fast) hover:text-ink disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-offset-[-2px]"
       >
         <Icon aria-hidden className="size-4" />
       </button>

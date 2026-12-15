@@ -20,6 +20,8 @@ export type { PaymentFilter, PaymentPage }
 export const paymentKeys = {
   all: ['payments'] as const,
   list: (filter: PaymentFilter) => [...paymentKeys.all, 'list', filter] as const,
+  /** 符合条件的全部打款（按别的列排序时用），也挂在打款下面：记一笔、删一笔之后跟着刷新。 */
+  everything: (filter: PaymentFilter) => [...paymentKeys.all, 'everything', filter] as const,
   /** 年终结算也挂在打款下面：记一笔、删一笔之后跟着刷新。 */
   settlement: (year: number) => [...paymentKeys.all, 'settlement', year] as const,
   /** 有结算期或打款的年份：记一笔、删一笔、新建结算期之后跟着刷新。 */
@@ -43,8 +45,35 @@ export function usePayments(filter: PaymentFilter = {}): PaymentPage {
  * 翻页用：换页、换筛选条件时先留着上一页（placeholderData），新的一页到了再换，表格不闪成骨架。
  * 返回值里 isPlaceholderData 为 true 时显示的还是上一页。
  */
-export function usePaymentPage(filter: PaymentFilter) {
-  return useQuery({ ...paymentsQuery(filter), placeholderData: keepPreviousData })
+export function usePaymentPage(filter: PaymentFilter, enabled = true) {
+  return useQuery({ ...paymentsQuery(filter), placeholderData: keepPreviousData, enabled })
+}
+
+/** 取回全部时一次要多少笔（ledger.ListPayments 的上限）。 */
+const ALL_CHUNK = 500
+
+/**
+ * 符合条件的全部打款（不分页；按打款日期以外的列排序时用：排的是全部，再在页面上分页）。一次要 500 笔，要到总数为止；
+ * 合计用第一次回答的（不受分页影响）。中途有人记了、删了，按编号去重，下次刷新再对齐。
+ */
+export function useAllPayments(filter: Omit<PaymentFilter, 'limit' | 'offset'>, enabled: boolean) {
+  return useQuery({
+    queryKey: paymentKeys.everything(filter),
+    queryFn: async ({ signal }): Promise<PaymentPage> => {
+      const first = await fetchPayments({ ...filter, limit: ALL_CHUNK, offset: 0 }, { signal })
+      const byId = new Map(first.items.map((p) => [p.id, p]))
+      let offset = first.items.length
+      while (offset < first.total) {
+        const next = await fetchPayments({ ...filter, limit: ALL_CHUNK, offset }, { signal })
+        if (next.items.length === 0) break
+        for (const p of next.items) byId.set(p.id, p)
+        offset += next.items.length
+      }
+      return { items: [...byId.values()], total: first.total, totals: first.totals }
+    },
+    placeholderData: keepPreviousData,
+    enabled,
+  })
 }
 
 /** 一年的年终结算。 */

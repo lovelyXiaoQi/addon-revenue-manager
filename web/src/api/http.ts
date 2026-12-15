@@ -174,6 +174,8 @@ export type ApiRequest = {
   body?: unknown
   /** 原始字节的请求体（分片上传的一片）：按 application/octet-stream 发送，不当 JSON。和 body 只给一个。 */
   raw?: Blob
+  /** 文件与表单原子保存。浏览器生成 multipart 的边界。 */
+  form?: FormData
   signal?: AbortSignal
   /** 401 时照常抛 ApiError，不去登录页（退出登录这类本来就要离开的操作自己处理）。 */
   allowUnauthenticated?: boolean
@@ -239,8 +241,10 @@ async function send<T>(path: string, request: ApiRequest, mayRefreshCsrf: boolea
   }
 
   const headers = new Headers({ Accept: reader.accept })
-  let body: string | Blob | undefined
-  if (request.raw !== undefined) {
+  let body: string | Blob | FormData | undefined
+  if (request.form !== undefined) {
+    body = request.form
+  } else if (request.raw !== undefined) {
     headers.set('Content-Type', 'application/octet-stream')
     body = request.raw
   } else if (request.body !== undefined) {

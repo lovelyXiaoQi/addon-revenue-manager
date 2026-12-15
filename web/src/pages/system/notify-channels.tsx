@@ -10,6 +10,8 @@ import { IconAlert } from '@/components/app/icons'
 import { Panel, PanelHeader } from '@/components/app/panel'
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
+import { AnimatedRow, AnimatedRows } from '@/components/motion/list'
+import type { UserListChanges } from '@/components/motion/list-changes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -78,6 +80,8 @@ type RowProps = {
   now: UnixSeconds
   onEdit: (channel: NotifyChannel, focus?: 'webhook') => void
   onDelete: (channel: NotifyChannel) => void
+  /** 刚亲手新建的：进场高亮一次。 */
+  fresh: boolean
 }
 
 /** QQ 渠道没有地址和密钥：换成目标群和存着、待核的条数（详情在下面 QQ 机器人那一块）。 */
@@ -102,7 +106,7 @@ function QqFacts({ bot }: { bot: QqBot | undefined }) {
   )
 }
 
-function ChannelRow({ channel: c, settings, qqBot, now, onEdit, onDelete }: RowProps) {
+function ChannelRow({ channel: c, settings, qqBot, now, onEdit, onDelete, fresh }: RowProps) {
   const [note, setNote] = useState<TestOutcome | null>(null)
   const health = channelHealth(c)
   const test = useTestNotifyChannel({
@@ -135,7 +139,7 @@ function ChannelRow({ channel: c, settings, qqBot, now, onEdit, onDelete }: RowP
     )
 
   return (
-    <li className="flex flex-col gap-2 border-b border-line px-(--panel-x) py-3 last:border-b-0">
+    <AnimatedRow as="li" rowKey={c.id} fresh={fresh} className="flex flex-col gap-2 border-b border-line px-(--panel-x) py-3 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="font-medium text-ink">{c.name}</span>
@@ -221,7 +225,7 @@ function ChannelRow({ channel: c, settings, qqBot, now, onEdit, onDelete }: RowP
         </Fact>
       </Facts>
       {note && <TestResult note={note} onDismiss={() => setNote(null)} />}
-    </li>
+    </AnimatedRow>
   )
 }
 
@@ -232,12 +236,15 @@ export function ChannelsPanel({
   qqBot,
   onEdit,
   onDelete,
+  changes,
 }: {
   channels: readonly NotifyChannel[]
   settings: NotifySettings
   qqBot: QqBot | undefined
   onEdit: (channel: NotifyChannel, focus?: 'webhook') => void
   onDelete: (channel: NotifyChannel) => void
+  /** 亲手新建、删除的渠道：新建的高亮一次，删除的淡出收起。 */
+  changes: UserListChanges<number>
 }) {
   const now = liveNowSeconds()
   const active = channels.filter((c) => c.is_active).length
@@ -249,9 +256,20 @@ export function ChannelsPanel({
         actions={active === 0 && <StatusTag tone="warn">无启用的渠道</StatusTag>}
       />
       <ul className="flex flex-col">
-        {channels.map((c) => (
-          <ChannelRow key={c.id} channel={c} settings={settings} qqBot={qqBot} now={now} onEdit={onEdit} onDelete={onDelete} />
-        ))}
+        <AnimatedRows removed={changes.removed}>
+          {channels.map((c) => (
+            <ChannelRow
+              key={c.id}
+              channel={c}
+              settings={settings}
+              qqBot={qqBot}
+              now={now}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              fresh={changes.isFresh(c.id)}
+            />
+          ))}
+        </AnimatedRows>
       </ul>
     </Panel>
   )

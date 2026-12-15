@@ -42,7 +42,7 @@ function BaseInfo({ detail, external }: { detail: SubmissionDetail; external: Re
   const info = detail.base?.form?.info
   if (typeof info !== 'string') return null
   return (
-    <details className="group min-w-0 rounded-md border border-line">
+    <details className="motion-details group min-w-0 rounded-md border border-line">
       <summary className="cursor-pointer px-2.5 py-1.5 text-xs text-ink2 select-none hover:bg-hover">看现状</summary>
       <div className="border-t border-line px-2.5 py-2">
         <RichView html={info} imageUrl={() => ''} external={external} />

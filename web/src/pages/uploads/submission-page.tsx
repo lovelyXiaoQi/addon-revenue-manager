@@ -16,6 +16,7 @@ import { FormError } from '@/components/app/form-field'
 import { PageContent, PageHeader } from '@/components/app/page'
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
+import { ChangedValue } from '@/components/motion/changed-value'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -489,7 +490,10 @@ function SubmissionView({ id }: { id: number }) {
         before={<span className="text-xl text-ink3 tabular-nums">#{detail.id}</span>}
         after={
           <>
-            <StatusTag tone={tag.tone}>{tag.label}</StatusTag>
+            {/* 发送中轮询着：状态变了（发送中 → 已传到网易）闪一次 */}
+            <ChangedValue signal={detail.state} kind="row">
+              <StatusTag tone={tag.tone}>{tag.label}</StatusTag>
+            </ChangedValue>
             <Badge>{kindLabel(detail.kind)}</Badge>
             {sendNote(detail) && <span className="text-sm text-ink3">{sendNote(detail)}</span>}
           </>

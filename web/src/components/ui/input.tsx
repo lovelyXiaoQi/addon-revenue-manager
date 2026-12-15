@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import type * as React from 'react'
 
 const inputClassName =
-  'h-8 w-full min-w-0 rounded-md border border-line2 bg-surf px-2.5 text-base text-ink transition-colors duration-150 outline-none placeholder:text-ink3 hover:border-ink3 focus-visible:border-acc focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-acc disabled:cursor-not-allowed disabled:bg-track disabled:text-ink3 aria-invalid:border-bad aria-invalid:focus-visible:outline-bad read-only:bg-track'
+  'h-8 w-full min-w-0 rounded-md border border-line2 bg-surf px-2.5 text-base text-ink transition-colors duration-(--dur-fast) outline-none placeholder:text-ink3 hover:border-ink3 focus-visible:border-acc focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-acc disabled:cursor-not-allowed disabled:bg-track disabled:text-ink3 aria-invalid:border-bad aria-invalid:focus-visible:outline-bad read-only:bg-track'
 
 function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
   return (

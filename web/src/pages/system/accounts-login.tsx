@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { GuardedDialog } from '@/components/app/unsaved-guard'
+import { DialogStepHeight } from '@/components/motion/dialog-step'
 import { useDialogForm } from '@/components/app/use-unsaved-guard'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
@@ -283,15 +284,23 @@ export function LoginDialog({ controller }: { controller: LoginController }) {
   const { account, flow, isOpen } = controller
   const captcha = (flow.phase === 'captcha' || flow.phase === 'answering') && hasChallenge(flow)
   let content: React.ReactNode = null
+  // 哪一步：填邮箱密码（或重新登录）→ 安全验证 → 过期；换步时对话框高度平滑过渡
+  let step = 'form'
   if (account) {
-    if (captcha) content = <CaptchaView key={flow.round} controller={controller} account={account} flow={flow} />
-    else if (flow.phase === 'expired') content = <ExpiredView controller={controller} account={account} />
-    else if (flow.via === 'relogin') content = <ReloginView controller={controller} account={account} />
+    if (captcha) {
+      step = 'captcha'
+      content = <CaptchaView key={flow.round} controller={controller} account={account} flow={flow} />
+    } else if (flow.phase === 'expired') {
+      step = 'expired'
+      content = <ExpiredView controller={controller} account={account} />
+    } else if (flow.via === 'relogin') content = <ReloginView controller={controller} account={account} />
     else content = <LoginForm key={account.id} controller={controller} account={account} />
   }
   return (
     <GuardedDialog open={isOpen} onClose={controller.close} disablePointerDismissal>
-      <DialogContent className={captcha ? 'w-[calc(100%-1rem)] max-w-[27rem]' : undefined}>{content}</DialogContent>
+      <DialogContent className={captcha ? 'w-[calc(100%-1rem)] max-w-[27rem]' : undefined}>
+        <DialogStepHeight step={step}>{content}</DialogStepHeight>
+      </DialogContent>
     </GuardedDialog>
   )
 }

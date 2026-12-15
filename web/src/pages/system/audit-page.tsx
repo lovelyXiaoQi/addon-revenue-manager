@@ -7,12 +7,18 @@ import { useSearchParams } from 'react-router'
 
 import { liveNowSeconds } from '@/api/clock'
 import { isApiError } from '@/api/http'
-import { adminRolesQuery, adminUsersQuery, componentOptionsQuery, memberOptionsQuery, useAuditLog } from '@/api/queries/admin'
+import { AUDIT_SORT_MAX, adminRolesQuery, adminUsersQuery, componentOptionsQuery, memberOptionsQuery, useAuditEverything, useAuditLog } from '@/api/queries/admin'
+import { periodsQuery } from '@/api/queries/periods'
 import { useAccess } from '@/app/access'
 import { TopbarActions } from '@/app/shell/topbar-slots'
+import { BlockError } from '@/components/app/block-boundary'
 import { NARROW_QUERY } from '@/components/app/breakpoints'
 import { StateLine } from '@/components/app/empty-state'
+import { DateRangePicker } from '@/components/app/date-picker'
 import { ResponsiveFilters } from '@/components/app/mobile-filters'
+import { MobileList } from '@/components/app/mobile-list'
+import { SortBar, SortHead } from '@/components/app/sort-head'
+import { useTableSort } from '@/components/app/use-table-sort'
 import { useRememberedParams } from '@/components/app/use-remembered-params'
 import { PageContent } from '@/components/app/page'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
@@ -23,13 +29,17 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
-import { formatClock, formatDateTime, formatInteger } from '@/lib/format'
+import { dayOf } from '@/lib/bjtime'
+import type { PeriodSpan } from '@/lib/calendar'
+import { formatClock, formatDateTime, formatInteger, formatStamp } from '@/lib/format'
 import { useMediaQuery } from '@/pages/components/use-media-query'
 import type { AuditItem } from '@/types/admin'
-import type { UnixSeconds } from '@/types/common'
+import type { Day, UnixSeconds } from '@/types/common'
 
 import { AuditDetailDialog } from './audit-detail'
 import {
+  AUDIT_DEFAULT_SORT,
+  AUDIT_SORT_COLUMNS,
   ACTION_FILTERS,
   ACTOR_BADGE,
   LOGIN_ATTEMPT_BADGE,
@@ -45,7 +55,10 @@ import {
   actorOf,
   loginAttemptOf,
   unknownLoginDigest,
+  auditGroupsByDay,
   auditQueryOf,
+  auditServerOrdered,
+  auditSortValue,
   describeDetail,
   egressSwitched,
   detailSummary,
@@ -57,9 +70,12 @@ import {
   targetText,
   viaToken,
   writeAuditView,
+  type AuditSortKey,
   type AuditView,
   type NameLookups,
 } from './audit-model'
+
+const SORT_LABELS = { time: '时间', actor: '操作人', action: '动作' }
 
 /** 动作筛选（按前缀）：按分组列出；地址栏里的前缀不在选项里时也列上（照实说它匹配什么）。 */
 function ActionFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -168,35 +184,54 @@ function TextFilter({
   )
 }
 
-/** 时间段（北京日期，两头都含）。 */
-function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (change: Partial<AuditView>) => void }) {
-  const fromId = useId()
-  const toId = useId()
+/** 时间段（北京日期，两头都含）：日期范围选择器，可以清除；结算期的快捷项有结算期数据时才有。 */
+function DateRange({
+  from,
+  to,
+  today,
+  periods,
+  onChange,
+}: {
+  from: string
+  to: string
+  today: Day
+  periods: readonly PeriodSpan[] | null
+  onChange: (change: Partial<AuditView>) => void
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm text-ink2">
-      <label htmlFor={fromId}>时间</label>
-      <Input
-        id={fromId}
-        type="date"
-        value={from}
-        aria-label="从哪天起（北京时间）"
-        onChange={(event) => onChange({ from: event.target.value })}
-        className="h-[30px] w-[9.5rem] text-sm tabular-nums"
-      />
-      <label htmlFor={toId}>至</label>
-      <Input
-        id={toId}
-        type="date"
-        value={to}
-        aria-label="到哪天为止（北京时间，含这一天）"
-        onChange={(event) => onChange({ to: event.target.value })}
-        className="h-[30px] w-[9.5rem] text-sm tabular-nums"
+    <div className="flex items-center gap-2 text-sm text-ink2">
+      <span aria-hidden>时间</span>
+      <DateRangePicker
+        from={from}
+        to={to}
+        today={today}
+        limits={{ max: today }}
+        periods={periods}
+        clearable
+        label="时间"
+        placeholder="不限"
+        onChange={(range) => onChange(range ?? { from: '', to: '' })}
       />
     </div>
   )
 }
 
-function AuditRow({ item, lookups, displayNames, onOpen }: { item: AuditItem; lookups: NameLookups; displayNames: ReadonlyMap<number, string>; onOpen: () => void }) {
+function AuditRow({
+  item,
+  lookups,
+  displayNames,
+  dated,
+  now,
+  onOpen,
+}: {
+  item: AuditItem
+  lookups: NameLookups
+  displayNames: ReadonlyMap<number, string>
+  /** 不按天分组时时间写到日期。 */
+  dated: boolean
+  now: UnixSeconds
+  onOpen: () => void
+}) {
   const actor = actorOf(item, displayNames)
   const via = viaToken(item)
   const tone = actionTone(item.action)
@@ -208,7 +243,7 @@ function AuditRow({ item, lookups, displayNames, onOpen }: { item: AuditItem; lo
     <TableRow>
       <TableRowHeader className="font-normal tabular-nums">
         <button type="button" onClick={onOpen} className="rounded-sm text-ink2 hover:text-ink hover:underline" title={formatDateTime(item.created_at)} aria-label={`${formatDateTime(item.created_at)} ${actionLabel(item.action)}，查看详情`}>
-          {formatClock(item.created_at)}
+          {dated ? formatStamp(item.created_at, now) : formatClock(item.created_at)}
         </button>
       </TableRowHeader>
       <TableCell className="max-w-40">
@@ -237,7 +272,7 @@ function AuditRow({ item, lookups, displayNames, onOpen }: { item: AuditItem; lo
           <code className="hidden font-mono text-2xs text-ink3 2xl:inline">{item.action}</code>
         </span>
       </TableCell>
-      <TableCell className="max-w-56 text-ink2">
+      <TableCell className="max-w-52 text-ink2">
         {attempt === 'unknown' ? (
           <span className="inline-flex items-center gap-1.5">
             <Badge tone="bad">{LOGIN_ATTEMPT_BADGE.unknown}</Badge>
@@ -249,7 +284,7 @@ function AuditRow({ item, lookups, displayNames, onOpen }: { item: AuditItem; lo
           </span>
         )}
       </TableCell>
-      <TableCell className="hidden max-w-80 truncate text-xs text-ink3 md:table-cell" title={summary || undefined}>
+      <TableCell className="hidden max-w-64 truncate text-xs text-ink3 md:table-cell" title={summary || undefined}>
         {summary || '—'}
       </TableCell>
       <TableCell className="hidden text-xs text-ink3 sm:table-cell">{ipText(item.ip)}</TableCell>
@@ -303,7 +338,7 @@ function SecurityChips({ exact, onChange }: { exact: string; onChange: (exact: s
             title={actionLabel(f.exact)}
             onClick={() => onChange(active ? '' : f.exact)}
             className={cn(
-              'inline-flex h-[26px] items-center rounded-md border px-2.5 text-sm transition-colors duration-150',
+              'inline-flex h-[26px] items-center rounded-md border px-2.5 text-sm transition-colors duration-(--dur-fast)',
               active ? 'border-brandhov bg-brand font-medium text-brandink' : 'border-line2 bg-surf text-ink hover:bg-hover',
             )}
           >
@@ -320,35 +355,51 @@ function AuditContent() {
   const view = readAuditView(params)
   const narrow = useMediaQuery(NARROW_QUERY)
   // 本机记住上次的条件（对象是名字，不记，「恢复默认」时一并去掉）
-  const memory = useRememberedParams('audit', ['action', 'exact', 'user', 'from', 'to'], ['target'])
+  const memory = useRememberedParams('audit', ['action', 'exact', 'user', 'from', 'to', 'sort'], ['target'])
   const update = useCallback(
     (change: Partial<AuditView>) => setParams((prev) => writeAuditView(prev, change), { replace: true, preventScrollReset: true }),
     [setParams],
   )
-  const query = useAuditLog(auditQueryOf(view))
+  const filter = auditQueryOf(view)
+  // 默认（时间倒序）照常一页页往下加载；按别的先后看时先取回符合条件的全部再排（见 audit-model.ts「排序」）
+  const sort = useTableSort('sort', AUDIT_SORT_COLUMNS, AUDIT_DEFAULT_SORT)
+  const paged = auditServerOrdered(sort.sort)
+  const query = useAuditLog(filter, paged)
+  const everything = useAuditEverything(filter, !paged)
   const { lookups, displayNames, usernames } = useLookups()
   const [open, setOpen] = useState<AuditItem | null>(null)
   const now: UnixSeconds = liveNowSeconds()
-  const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
-  const total = query.data?.pages[0]?.total ?? null
+  const can = useAccess()
+  const periods = useQuery({ ...periodsQuery(), enabled: can('periods') })
+  const loaded = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  const all = !paged ? everything.data : undefined
+  // 按别的先后排、全部还没取回来时：先留着眼前已加载的（淡一点），取回来再换成排好的
+  const items = all?.complete
+    ? sort.apply(all.items, (item, key: AuditSortKey) => auditSortValue(item, key, displayNames), (item) => item.id)
+    : loaded
+  const total = all ? all.total : (query.data?.pages[0]?.total ?? null)
+  const grouped = auditGroupsByDay(sort.sort)
   const groups = groupByDay(items, now)
   const filtering = isFiltering(view)
-  const stale = query.isPlaceholderData
+  const stale = paged ? query.isPlaceholderData : everything.data === undefined || everything.isPlaceholderData
+  const failed = paged ? query : everything
   const clear = () => update(CLEARED_VIEW)
+  const refresh = () => void (paged ? query.refetch() : everything.refetch())
 
   let body
-  if (query.isPending) body = <ListSkeleton />
-  else if (query.isError && !query.data) {
+  if (failed.isError && failed.data === undefined) {
+    body = <BlockError what="审计日志" error={failed.error} onRetry={refresh} retrying={failed.isFetching} />
+  } else if (query.data === undefined && all === undefined) body = <ListSkeleton />
+  else if (all && !all.complete) {
     body = (
       <StateLine
-        kind="error"
         action={
-          <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
-            重试
+          <Button size="sm" onClick={() => sort.toggle('time')}>
+            按时间倒序
           </Button>
         }
       >
-        读取审计日志失败{isApiError(query.error) ? `（${query.error.code}）` : ''}
+        {`${formatInteger(all.total)} 条，超过 ${formatInteger(AUDIT_SORT_MAX)} 条时只按时间倒序`}
       </StateLine>
     )
   } else if (items.length === 0) {
@@ -366,37 +417,82 @@ function AuditContent() {
       </StateLine>
     )
   } else {
+    const row = (item: AuditItem) => (
+      <AuditRow key={item.id} item={item} lookups={lookups} displayNames={displayNames} dated={!grouped} now={now} onOpen={() => setOpen(item)} />
+    )
+    const mobile = (list: readonly AuditItem[]) => (
+      <MobileList
+        label="审计日志"
+        items={list.map((item) => {
+          const actor = actorOf(item, displayNames)
+          const tone = actionTone(item.action)
+          const target = targetText(item, lookups)
+          return {
+            key: item.id,
+            title: tone === 'neutral' ? actionLabel(item.action) : <StatusTag tone={tone}>{actionLabel(item.action)}</StatusTag>,
+            value: <span className="text-sm text-ink2">{grouped ? formatClock(item.created_at) : formatStamp(item.created_at, now)}</span>,
+            meta: (
+              <>
+                <span className={actor.kind === 'user' ? 'font-mono' : undefined}>{actor.kind === 'user' ? actor.name : ACTOR_BADGE[actor.kind]}</span>
+                {target && <span className="truncate">{target}</span>}
+              </>
+            ),
+            onOpen: () => setOpen(item),
+          }
+        })}
+      />
+    )
     body = (
-      <div aria-busy={stale || undefined} className={cn('transition-opacity duration-150', stale && 'opacity-60')}>
-        <Table density="compact">
-          <TableCaption>审计日志，新的在前</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead aria-sort="descending">时间 ↓</TableHead>
-              <TableHead>操作人</TableHead>
-              <TableHead>动作</TableHead>
-              <TableHead>对象</TableHead>
-              <TableHead className="hidden md:table-cell">详情</TableHead>
-              <TableHead className="hidden sm:table-cell">来源</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {groups.map((group) => (
-              <Fragment key={group.day}>
-                <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={6} className="bg-bg text-xs font-medium text-ink3">
-                    {group.label}
-                    <span className="ml-2 font-normal tabular-nums">{group.items.length}</span>
-                  </TableCell>
-                </TableRow>
-                {group.items.map((item) => (
-                  <AuditRow key={item.id} item={item} lookups={lookups} displayNames={displayNames} onOpen={() => setOpen(item)} />
-                ))}
-              </Fragment>
-            ))}
-          </TableBody>
-        </Table>
-        {(query.hasNextPage || query.isFetchNextPageError) && (
+      <div aria-busy={stale || undefined} className={cn('transition-opacity duration-(--dur-fast)', stale && 'opacity-60')}>
+        <div className="max-sm:hidden">
+          <Table density="compact">
+            <TableCaption>审计日志</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <SortHead by={sort} col="time">
+                  时间
+                </SortHead>
+                <SortHead by={sort} col="actor">
+                  操作人
+                </SortHead>
+                <SortHead by={sort} col="action">
+                  动作
+                </SortHead>
+                <TableHead>对象</TableHead>
+                <TableHead className="hidden md:table-cell">详情</TableHead>
+                <TableHead>来源</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {grouped
+                ? groups.map((group) => (
+                    <Fragment key={group.day}>
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={6} className="bg-bg text-xs font-medium text-ink3">
+                          {group.label}
+                          <span className="ml-2 font-normal tabular-nums">{group.items.length}</span>
+                        </TableCell>
+                      </TableRow>
+                      {group.items.map(row)}
+                    </Fragment>
+                  ))
+                : items.map(row)}
+            </TableBody>
+          </Table>
+        </div>
+        <SortBar mode="always" by={sort} labels={SORT_LABELS} className="sm:hidden" />
+        {grouped
+          ? groups.map((group) => (
+              <section key={group.day} aria-label={group.label} className="sm:hidden">
+                <h3 className="border-b border-line bg-bg px-(--panel-x) py-1.5 text-xs font-medium text-ink3">
+                  {group.label}
+                  <span className="ml-2 font-normal tabular-nums">{group.items.length}</span>
+                </h3>
+                {mobile(group.items)}
+              </section>
+            ))
+          : mobile(items)}
+        {paged && (query.hasNextPage || query.isFetchNextPageError) && (
           <PanelFooter className="flex flex-wrap items-center gap-3">
             {query.hasNextPage && (
               <Button size="sm" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
@@ -411,12 +507,12 @@ function AuditContent() {
   }
 
   const description =
-    total === null ? undefined : `${formatInteger(total)} 条${items.length > 0 && items.length < total ? ` · 已加载 ${formatInteger(items.length)}` : ''}`
+    total === null ? undefined : `${formatInteger(total)} 条${paged && items.length > 0 && items.length < total ? ` · 已加载 ${formatInteger(items.length)}` : ''}`
 
   return (
     <PageContent>
       <TopbarActions>
-        <Button onClick={() => void query.refetch()} loading={query.isRefetching && !query.isFetchingNextPage} aria-label="刷新审计日志">
+        <Button onClick={refresh} loading={paged ? query.isRefetching && !query.isFetchingNextPage : everything.isRefetching} aria-label="刷新审计日志">
           <RefreshCw aria-hidden />
           刷新
         </Button>
@@ -435,7 +531,7 @@ function AuditContent() {
         />
         <div className="flex flex-col gap-2 border-b border-line px-(--panel-x) py-2">
           {/* 时间段留在外面；动作、操作人、对象、登录安全、仅系统：手机上收进「筛选」弹层 */}
-          {narrow && <DateRange from={view.from} to={view.to} onChange={update} />}
+          {narrow && <DateRange from={view.from} to={view.to} today={dayOf(now)} periods={periods.data ?? null} onChange={update} />}
           <ResponsiveFilters
             keys={['action', 'user', 'target', 'exact']}
             count={[view.action, view.user, view.target, view.exact].filter(Boolean).length}
@@ -469,7 +565,7 @@ function AuditContent() {
                   className="w-44"
                   onChange={(target) => update({ target })}
                 />
-                {!narrow && <DateRange from={view.from} to={view.to} onChange={update} />}
+                {!narrow && <DateRange from={view.from} to={view.to} today={dayOf(now)} periods={periods.data ?? null} onChange={update} />}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <SecurityChips exact={view.exact} onChange={(exact) => update({ exact, action: exact ? '' : view.action })} />

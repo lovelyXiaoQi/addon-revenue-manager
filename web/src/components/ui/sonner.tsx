@@ -5,6 +5,7 @@ import { Toaster as Sonner, type ToasterProps } from 'sonner'
  * 轻提示（sonner）。外观全部用令牌：不用 sonner 自带的配色，图标带颜色、文字始终是正文色
  * （状态不只靠颜色：成功、失败各有图标，文字本身也说清楚了结果）。
  * 弹出提示用 sonner 的 toast()：toast.success('已保存')、toast.error(errorMessage(e))。
+ * 位置由 app.tsx 按宽度给（手机宽度下在顶部）；弹层打开时收起已有的提示（ui/dismiss-toasts）。
  */
 function Toaster({ theme, ...props }: ToasterProps) {
   return (

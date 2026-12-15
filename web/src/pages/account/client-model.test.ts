@@ -38,7 +38,7 @@ describe('命令行工具', () => {
     assert.deepEqual(names(guessSystem(UA.mac, 'macOS', 'x86')), ['arrisctl-darwin-amd64', 'arrisctl-windows-amd64.exe', 'arrisctl-darwin-arm64', 'arrisctl-linux-amd64'])
     assert.deepEqual(names(guessSystem(UA.mac)), ['arrisctl-darwin-arm64', 'arrisctl-darwin-amd64', 'arrisctl-windows-amd64.exe', 'arrisctl-linux-amd64'])
     assert.deepEqual(names(null), FILES.map((f) => f.name))
-    assert.deepEqual(FILES.map(systemLabel), ['Windows x64', 'macOS Apple 芯片', 'macOS Intel', 'Linux x64'])
+    assert.deepEqual(FILES.map(systemLabel), ['Windows x64', 'macOS M 系列芯片', 'macOS Intel', 'Linux x64'])
   })
 
   test('命令：Windows PowerShell 带 &；macOS、Linux 先 chmod +x；平台地址是当前页面的 origin', () => {

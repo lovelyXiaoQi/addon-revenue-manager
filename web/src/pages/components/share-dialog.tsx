@@ -11,6 +11,7 @@ import { useSetComponentShares } from '@/api/queries/components'
 import { memberKeys } from '@/api/queries/members'
 import { periodsQuery } from '@/api/queries/periods'
 import { useAccess } from '@/app/access'
+import { DatePicker } from '@/components/app/date-picker'
 import { Hint } from '@/components/app/hint'
 import { IconAlert, IconCheck } from '@/components/app/icons'
 import { GuardedDialog } from '@/components/app/unsaved-guard'
@@ -28,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { dayOf, isDay } from '@/lib/bjtime'
+import { dayShortcuts } from '@/lib/calendar'
 import type { Component, ShareSet } from '@/types/components'
 
 import { componentName } from './component-model'
@@ -142,7 +144,7 @@ function ShareForm({ component, history, save, error, onError, onDone, firstInpu
   useDialogForm({ dirty: dateTouched || note !== '' || formChanged(initialRows, rows), busy: save.isPending })
 
   const ids = { date: useId(), plan: useId(), note: useId(), noteCount: useId(), total: useId(), rowsLegend: useId() }
-  const dateInput = useRef<HTMLInputElement>(null)
+  const dateInput = useRef<HTMLButtonElement>(null)
   const noteInput = useRef<HTMLInputElement>(null)
   const rowsBox = useRef<HTMLFieldSetElement>(null)
 
@@ -355,21 +357,24 @@ function ShareForm({ component, history, save, error, onError, onDone, firstInpu
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={ids.date}>生效日期</Label>
-          <Input
-            id={ids.date}
-            ref={dateInput}
-            type="date"
+          <DatePicker
+            buttonRef={dateInput}
+            aria={{
+              id: ids.date,
+              'aria-invalid': (submitted && !dateOk) || error?.field === 'date' ? true : undefined,
+              'aria-describedby': ids.plan,
+            }}
             value={date}
-            required
-            readOnly={save.isPending}
-            onChange={(event) => {
-              setDate(event.target.value)
+            today={today}
+            shortcuts={dayShortcuts(today, ['today', 'periodStart', 'nextPeriodStart'], {}, periods)}
+            label="生效日期"
+            disabled={save.isPending}
+            className="w-44 justify-start"
+            onChange={(next) => {
+              setDate(next)
               setDateTouched(true)
               clearServer('date')
             }}
-            aria-invalid={(submitted && !dateOk) || error?.field === 'date' ? true : undefined}
-            aria-describedby={ids.plan}
-            className="w-44 tabular-nums"
           />
           <div id={ids.plan} aria-live="polite" className="flex flex-col gap-1.5">
             {!dateOk && <p className="text-xs text-bad">请选择生效日期</p>}

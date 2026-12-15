@@ -61,7 +61,14 @@ export function PaymentsPage() {
           </Suspense>
         )
       )}
-      <RecordsPanel view={{ ...view, member }} own={own} onChange={update} onDelete={manage ? setDeleting : null} />
+      <RecordsPanel
+        view={{ ...view, member }}
+        own={own}
+        onChange={update}
+        onDelete={manage ? setDeleting : null}
+        adding={paying.open}
+        removing={deleting?.id ?? null}
+      />
       {manage && (
         <>
           <PaymentDialog

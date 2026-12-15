@@ -267,7 +267,7 @@ export function FlowPage() {
           日期无效，已显示上期
         </output>
       )}
-      <div aria-busy={stale || undefined} className={cn('flex flex-col gap-(--page-gap) transition-opacity duration-150', stale && 'opacity-60')}>
+      <div aria-busy={stale || undefined} className={cn('flex flex-col gap-(--page-gap) transition-opacity duration-(--dur-fast)', stale && 'opacity-60')}>
         <Suspense fallback={<ContentSkeleton />}>
           <FlowContent filter={shown} onChange={update} />
         </Suspense>

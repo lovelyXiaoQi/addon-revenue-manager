@@ -4,19 +4,23 @@ import { useEffect, useId } from 'react'
 import { Link } from 'react-router'
 
 import { liveNowSeconds } from '@/api/clock'
-import { isApiError } from '@/api/http'
 import { balancesQuery, membersQuery } from '@/api/queries/members'
-import { usePaymentPage, yearsQuery, type PaymentFilter } from '@/api/queries/payments'
+import { useAllPayments, usePaymentPage, yearsQuery, type PaymentFilter } from '@/api/queries/payments'
 import { useAccess } from '@/app/access'
+import { BlockError } from '@/components/app/block-boundary'
 import { StateLine } from '@/components/app/empty-state'
 import { Num } from '@/components/app/num'
 import { ResponsiveFilters } from '@/components/app/mobile-filters'
 import { Stamp } from '@/components/app/stamp'
 import { useRememberedParams } from '@/components/app/use-remembered-params'
 import { MobileList } from '@/components/app/mobile-list'
+import { SortBar, SortHead } from '@/components/app/sort-head'
 import { Panel, PanelHeader } from '@/components/app/panel'
 import { StatusTag } from '@/components/app/status-tag'
+import { useTableSort } from '@/components/app/use-table-sort'
 import { Toolbar } from '@/components/app/toolbar'
+import { AnimatedRow, AnimatedRows } from '@/components/motion/list'
+import { useUserListChanges } from '@/components/motion/list-changes'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -31,11 +35,26 @@ import {
   TableRow,
   TableRowHeader,
 } from '@/components/ui/table'
+import { tableRowProps } from '@/components/ui/table-row'
 import { dayOf } from '@/lib/bjtime'
 import { formatFen, formatInteger } from '@/lib/format'
 import type { Payment } from '@/types/payments'
 
-import { PAGE_SIZE, clampPage, pageInfo, paymentYearOptions, postTaxTotal, type PaymentsView } from './payments-model'
+import {
+  PAGE_SIZE,
+  PAYMENT_DEFAULT_SORT,
+  PAYMENT_SORT_COLUMNS,
+  clampPage,
+  pageInfo,
+  paymentSortValue,
+  paymentYearOptions,
+  postTaxTotal,
+  serverOrdered,
+  slicePage,
+  type PaymentsView,
+} from './payments-model'
+
+const SORT_LABELS = { date: '打款日期', member: '成员', amount: '税前（元）', postTax: '税后（元）', created: '记录于' }
 
 type RecordsPanelProps = {
   view: PaymentsView
@@ -44,6 +63,10 @@ type RecordsPanelProps = {
   onChange: (change: Partial<PaymentsView>) => void
   /** 删除一笔（有 payments.manage 时才有）。 */
   onDelete: ((payment: Payment) => void) | null
+  /** 「记一笔打款」的对话框开着：记好的那一笔进场时高亮一次。 */
+  adding: boolean
+  /** 删除的确认对话框开着，要删的是这一笔：删掉时淡出。 */
+  removing: number | null
 }
 
 /** 成员筛选的选项：能读成员名单就用名单（含停用的），否则退回结余里的名字。 */
@@ -71,34 +94,44 @@ function TableSkeleton() {
 }
 
 /**
- * 打款记录：按成员、年份筛选，新的在前，一页 20 笔。换页、换条件时先留着上一页（淡一点），新的一页到了再换。
+ * 打款记录：按成员、年份筛选，新的在前，一页 20 笔；能按打款日期、成员、税前、税后、记录于排序（按打款日期以外的列排时，
+ * 先取回符合条件的全部再排、再分页，见 payments-model.ts「打款记录的排序」）。换页、换条件时先留着上一页（淡一点），新的一页到了再换。
  * 年份下拉以实际的数据为准（GET /api/years：有结算期或打款的年份，加上今年）。表尾是符合条件的全部打款的合计（接口的 totals，
  * 不受分页影响）。负数一笔是冲正，类型列标出来。有 payments.manage 的人每行有「删除」。
  * 只能看自己的人：接口只给他自己的记录（筛选、分页的总数也只算他的），所以没有成员筛选。
  */
-export function RecordsPanel({ view, own, onChange, onDelete }: RecordsPanelProps) {
+export function RecordsPanel({ view, own, onChange, onDelete, adding, removing }: RecordsPanelProps) {
   const can = useAccess()
   const now = liveNowSeconds()
   const today = dayOf(now)
   const memberLabelId = useId()
-  const memory = useRememberedParams('payments', ['member', 'year'])
+  const memory = useRememberedParams('payments', ['member', 'year', 'records_sort'])
+  const sort = useTableSort('records_sort', own ? { ...PAYMENT_SORT_COLUMNS, member: undefined } : PAYMENT_SORT_COLUMNS, PAYMENT_DEFAULT_SORT, ['page'])
+  const paged = serverOrdered(sort.sort)
   const yearLabelId = useId()
   const choices = useMemberChoices(!own)
   const years = useQuery(yearsQuery())
-  const filter: PaymentFilter = {
+  const scopeFilter: PaymentFilter = {
     ...(own || view.member === null ? {} : { member_id: view.member }),
     ...(view.year === null ? {} : { year: view.year }),
-    limit: PAGE_SIZE,
-    offset: (view.page - 1) * PAGE_SIZE,
   }
-  const query = usePaymentPage(filter)
+  const pageQuery = usePaymentPage({ ...scopeFilter, limit: PAGE_SIZE, offset: (view.page - 1) * PAGE_SIZE }, paged)
+  const allQuery = useAllPayments(scopeFilter, !paged)
+  // 按别的列排、全部还没取回来时：先留着眼前这一页（淡一点），取回来再换成排好的
+  const query = paged || allQuery.data === undefined ? pageQuery : allQuery
+  const source = paged ? pageQuery : allQuery
+  const waiting = query.isPlaceholderData || (!paged && allQuery.data === undefined && !allQuery.isError)
   const total = query.data?.total ?? 0
   const page = clampPage(view.page, total)
   const info = pageInfo(page, total)
   const memberName = (id: number) => choices.find((c) => c.id === id)?.name ?? `成员 ${id}`
+  const loaded = query.data?.items ?? []
+  const items = paged || waiting ? loaded : slicePage(sort.apply(loaded, paymentSortValue, (p) => p.id), page)
+  // 亲手记的那一笔高亮一次，删掉的那一笔淡出（翻页、筛选、排序带来的进出不动）
+  const changes = useUserListChanges(items.map((p) => p.id), { adding, removing })
 
   // 页码超出了（删掉了最后一页的最后一笔、链接里的页码太大）：回到最后一页
-  const outOfRange = query.data !== undefined && !query.isPlaceholderData && page !== view.page
+  const outOfRange = query.data !== undefined && !waiting && page !== view.page
   useEffect(() => {
     if (outOfRange) onChange({ page })
   }, [outOfRange, page, onChange])
@@ -110,22 +143,10 @@ export function RecordsPanel({ view, own, onChange, onDelete }: RecordsPanelProp
   ].filter(Boolean)
 
   let body
-  if (query.isPending) body = <TableSkeleton />
-  else if (query.isError) {
-    const code = isApiError(query.error) ? query.error.code : ''
-    body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
-            重试
-          </Button>
-        }
-      >
-        {`读取打款记录失败${code ? `（${code}）` : ''}`}
-      </StateLine>
-    )
-  } else if (total === 0) {
+  if (source.isError && source.data === undefined) {
+    body = <BlockError what="打款记录" error={source.error} onRetry={() => void source.refetch()} retrying={source.isFetching} />
+  } else if (query.data === undefined) body = <TableSkeleton />
+  else if (total === 0) {
     body = filtering ? (
       <StateLine
         action={
@@ -140,26 +161,38 @@ export function RecordsPanel({ view, own, onChange, onDelete }: RecordsPanelProp
       <StateLine>没有打款记录</StateLine>
     )
   } else {
-    const items = query.data?.items ?? []
     const totals = query.data?.totals
     const postTax = totals ? postTaxTotal(totals) : null
     body = (
       <div
-        aria-busy={query.isPlaceholderData || undefined}
-        className={cn('transition-opacity duration-150', query.isPlaceholderData && 'opacity-60')}
+        aria-busy={waiting || undefined}
+        className={cn('transition-opacity duration-(--dur-fast)', waiting && 'opacity-60')}
       >
         <div className="max-sm:hidden">
+          <SortBar by={sort} labels={SORT_LABELS} />
           <Table density="compact">
             <TableCaption>{`打款记录${scope.length > 0 ? `（${scope.join('、')}）` : ''}，第 ${info.first}–${info.last} 笔，共 ${total} 笔`}</TableCaption>
             <TableHeader>
               <TableRow>
-                <TableHead aria-sort="descending">打款日期 ↓</TableHead>
-                {!own && <TableHead>成员</TableHead>}
+                <SortHead by={sort} col="date">
+                  打款日期
+                </SortHead>
+                {!own && (
+                  <SortHead by={sort} col="member">
+                    成员
+                  </SortHead>
+                )}
                 <TableHead>类型</TableHead>
-                <TableHead numeric>税前（元）</TableHead>
-                <TableHead numeric>税后（元）</TableHead>
+                <SortHead by={sort} col="amount" numeric>
+                  税前（元）
+                </SortHead>
+                <SortHead by={sort} col="postTax" numeric>
+                  税后（元）
+                </SortHead>
                 <TableHead>备注</TableHead>
-                <TableHead>记录于</TableHead>
+                <SortHead by={sort} col="created">
+                  记录于
+                </SortHead>
                 {onDelete && (
                   <TableHead className="text-right">
                     <span className="sr-only">操作</span>
@@ -168,48 +201,50 @@ export function RecordsPanel({ view, own, onChange, onDelete }: RecordsPanelProp
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((p) => (
-                <TableRow key={p.id}>
-                  <TableRowHeader className="font-normal tabular-nums">{p.payment_date}</TableRowHeader>
-                  {!own && (
-                    <TableCell>
-                      {can('members') ? (
-                        <Link to={`/members/${p.member_id}`} className="rounded-sm font-medium hover:underline">
-                          {p.member_name}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{p.member_name}</span>
-                      )}
+              <AnimatedRows removed={changes.removed}>
+                {items.map((p) => (
+                  <AnimatedRow as="tr" key={p.id} rowKey={p.id} fresh={changes.isFresh(p.id)} {...tableRowProps({})}>
+                    <TableRowHeader className="font-normal tabular-nums">{p.payment_date}</TableRowHeader>
+                    {!own && (
+                      <TableCell>
+                        {can('members') ? (
+                          <Link to={`/members/${p.member_id}`} className="rounded-sm font-medium hover:underline">
+                            {p.member_name}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{p.member_name}</span>
+                        )}
+                      </TableCell>
+                    )}
+                    <TableCell>{p.amount_fen < 0 ? <StatusTag tone="warn">冲正</StatusTag> : <span className="text-ink2">打款</span>}</TableCell>
+                    <TableCell numeric>
+                      <Num value={p.amount_fen} kind="fen" negative="bad" />
                     </TableCell>
-                  )}
-                  <TableCell>{p.amount_fen < 0 ? <StatusTag tone="warn">冲正</StatusTag> : <span className="text-ink2">打款</span>}</TableCell>
-                  <TableCell numeric>
-                    <Num value={p.amount_fen} kind="fen" negative="bad" />
-                  </TableCell>
-                  <TableCell numeric>
-                    <Num value={p.post_tax_fen} kind="fen" negative="bad" />
-                  </TableCell>
-                  <TableCell className="max-w-72 truncate text-ink2" title={p.notes || undefined}>
-                    {p.notes || <Num value={null} />}
-                  </TableCell>
-                  <TableCell className="text-ink3 tabular-nums">
-                    <Stamp at={p.created_at} now={now} />
-                  </TableCell>
-                  {onDelete && (
-                    <TableCell className="text-right">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="hover:bg-badbg hover:text-bad"
-                        aria-label={`删除 ${p.payment_date} 给${p.member_name}的打款 ${formatFen(p.amount_fen)}`}
-                        onClick={() => onDelete(p)}
-                      >
-                        删除
-                      </Button>
+                    <TableCell numeric>
+                      <Num value={p.post_tax_fen} kind="fen" negative="bad" />
                     </TableCell>
-                  )}
-                </TableRow>
-              ))}
+                    <TableCell className="max-w-72 truncate text-ink2" title={p.notes || undefined}>
+                      {p.notes || <Num value={null} />}
+                    </TableCell>
+                    <TableCell className="text-ink3 tabular-nums">
+                      <Stamp at={p.created_at} now={now} />
+                    </TableCell>
+                    {onDelete && (
+                      <TableCell className="text-right">
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="hover:bg-badbg hover:text-bad"
+                          aria-label={`删除 ${p.payment_date} 给${p.member_name}的打款 ${formatFen(p.amount_fen)}`}
+                          onClick={() => onDelete(p)}
+                        >
+                          删除
+                        </Button>
+                      </TableCell>
+                    )}
+                  </AnimatedRow>
+                ))}
+              </AnimatedRows>
             </TableBody>
             {totals && (
               <TableFooter>
@@ -229,8 +264,10 @@ export function RecordsPanel({ view, own, onChange, onDelete }: RecordsPanelProp
             )}
           </Table>
         </div>
+        <SortBar mode="always" by={sort} labels={own ? { ...SORT_LABELS, member: undefined } : SORT_LABELS} className="sm:hidden" />
         <MobileList
           label="打款记录"
+          motion={{ Rows: AnimatedRows, Row: AnimatedRow, changes }}
           items={items.map((p) => ({
             key: p.id,
             title: own ? p.payment_date : `${p.payment_date} · ${p.member_name}`,

@@ -12,10 +12,12 @@ import { accentPreview, applyAccent, cacheAccent, subscribeAccentPreview } from 
 import { createQueryClient } from '@/app/query-client'
 import { routes } from '@/app/routes'
 import { ThemeProvider } from '@/app/theme-provider'
+import { NARROW_QUERY } from '@/components/app/breakpoints'
 import { ManualCopyLayer } from '@/components/app/manual-copy'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useTheme } from '@/lib/theme'
+import { useMediaQuery } from '@/pages/components/use-media-query'
 import type { SetupState } from '@/pages/setup/setup-model'
 
 const queryClient = createQueryClient()
@@ -82,9 +84,11 @@ function AccentStyle() {
   return null
 }
 
+/** 轻提示：宽屏在右下角；手机宽度下在顶部居中（底部是弹层的按钮、吸底的操作栏，不能盖住）。 */
 function ThemedToaster() {
   const { resolved } = useTheme()
-  return <Toaster theme={resolved} />
+  const narrow = useMediaQuery(NARROW_QUERY)
+  return <Toaster theme={resolved} position={narrow ? 'top-center' : 'bottom-right'} />
 }
 
 /** 应用根：查询缓存、主题、图标线宽（与稿子的 1.6px 线一致）、提示框、路由。 */

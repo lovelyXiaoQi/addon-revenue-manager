@@ -11,6 +11,7 @@ import { disputeKeys, disputesQuery, useResolveDisputes } from '@/api/queries/di
 import { periodKeys } from '@/api/queries/periods'
 import { syncKeys, syncSettingsQuery } from '@/api/queries/sync'
 import { useAccess } from '@/app/access'
+import { BlockError } from '@/components/app/block-boundary'
 import { StateLine } from '@/components/app/empty-state'
 import { Num } from '@/components/app/num'
 import { sortGroups } from '@/components/app/sort'
@@ -361,7 +362,7 @@ export function DisputesTable({ periodId, period, year, days, manage, focus, acc
   }, [focus, query.isSuccess])
 
   if (query.isPending) return <StateLine kind="loading">{`正在读取流水争议（${formatInteger(days)} 天）…`}</StateLine>
-  if (query.isError) return <StateLine kind="error">{errorMessage(query.error, '读取流水争议失败')}</StateLine>
+  if (query.isError) return <BlockError what="流水争议" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
   if (list.length === 0) return <StateLine>无待裁决的争议</StateLine>
 
   const open = (decision: DisputeDecision, ids: readonly number[]) => {

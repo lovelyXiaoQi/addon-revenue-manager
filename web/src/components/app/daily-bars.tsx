@@ -147,7 +147,7 @@ function DailyBars({
               >
                 <span
                   className={cn(
-                    'block w-full max-w-6 rounded-t-[3px] transition-colors duration-100',
+                    'block w-full max-w-6 rounded-t-[3px] transition-colors duration-(--dur-quick)',
                     i === active ? 'bg-acc' : 'bg-mark',
                   )}
                   style={{ height: `${percent(d.value)}%` }}

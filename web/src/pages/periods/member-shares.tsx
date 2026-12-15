@@ -14,6 +14,7 @@ import { ShareBar } from '@/components/app/share-bar'
 import { SortBar, SortHead } from '@/components/app/sort-head'
 import { StatusTag } from '@/components/app/status-tag'
 import { useTableSort } from '@/components/app/use-table-sort'
+import { CollapseRow } from '@/components/ui/collapse'
 import { Table, TableBody, TableCaption, TableCell, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
 import { dayOf } from '@/lib/bjtime'
 import { PLACEHOLDER, formatMonthDay, formatSharePercent, ratioBps } from '@/lib/format'
@@ -175,44 +176,42 @@ function companyBreakdown(detail: PeriodDetail): Breakdown[] {
 }
 
 /** 展开后的一行：这个人（或公账）的钱来自哪些组件。 */
-function BreakdownRow({ id, items, colSpan }: { id: string; items: Breakdown[]; colSpan: number }) {
+function BreakdownRow({ open, id, items, colSpan }: { open: boolean; id: string; items: Breakdown[]; colSpan: number }) {
   return (
-    <TableRow id={id} className="[tbody>&]:hover:bg-transparent">
-      <TableCell colSpan={colSpan} className="bg-bg px-(--panel-x) py-2 whitespace-normal">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="text-left text-xs text-ink3">
-              <th scope="col" className="py-1 pr-3 font-medium">
-                组件
+    <CollapseRow open={open} id={id} colSpan={colSpan} bodyClassName="bg-bg px-(--panel-x) py-2 text-sm whitespace-normal">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="text-left text-xs text-ink3">
+            <th scope="col" className="py-1 pr-3 font-medium">
+              组件
+            </th>
+            <th scope="col" className="py-1 pr-3 font-medium">
+              账号 · 平台
+            </th>
+            <th scope="col" className="py-1 pr-3 text-right font-medium">
+              比例
+            </th>
+            <th scope="col" className="py-1 text-right font-medium">
+              金额（元）
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.key} className="border-t border-line">
+              <th scope="row" className="py-1.5 pr-3 text-left font-normal text-ink">
+                {item.what}
               </th>
-              <th scope="col" className="py-1 pr-3 font-medium">
-                账号 · 平台
-              </th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">
-                比例
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                金额（元）
-              </th>
+              <td className="py-1.5 pr-3 whitespace-nowrap text-ink2">{item.where}</td>
+              <td className="py-1.5 pr-3 text-right whitespace-nowrap text-ink2 tabular-nums">{item.ratio}</td>
+              <td className="py-1.5 text-right">
+                <Num value={item.fen} kind="fen" negative="bad" />
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.key} className="border-t border-line">
-                <th scope="row" className="py-1.5 pr-3 text-left font-normal text-ink">
-                  {item.what}
-                </th>
-                <td className="py-1.5 pr-3 whitespace-nowrap text-ink2">{item.where}</td>
-                <td className="py-1.5 pr-3 text-right whitespace-nowrap text-ink2 tabular-nums">{item.ratio}</td>
-                <td className="py-1.5 text-right">
-                  <Num value={item.fen} kind="fen" negative="bad" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableCell>
-    </TableRow>
+          ))}
+        </tbody>
+      </table>
+    </CollapseRow>
   )
 }
 
@@ -255,7 +254,7 @@ function ExpandableRow({ name, fen, share, items, payout, payoutColumns, muted =
               onClick={() => setOpen((v) => !v)}
               className="-ml-1 inline-flex items-center rounded-sm px-1 hover:text-acc"
             >
-              <IconChevronDown className={cn('size-3.5 text-ink3 transition-transform duration-150', !open && '-rotate-90')} />
+              <IconChevronDown className={cn('size-3.5 text-ink3 transition-transform duration-(--dur-fast)', !open && '-rotate-90')} />
             </button>
             {name}
           </span>
@@ -286,7 +285,7 @@ function ExpandableRow({ name, fen, share, items, payout, payoutColumns, muted =
           </TableCell>
         )}
       </TableRow>
-      {open && <BreakdownRow id={id} items={items} colSpan={payoutColumns ? 6 : 3} />}
+      <BreakdownRow open={open} id={id} items={items} colSpan={payoutColumns ? 6 : 3} />
     </>
   )
 }

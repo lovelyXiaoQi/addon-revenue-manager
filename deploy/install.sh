@@ -508,9 +508,9 @@ $ORIGIN {
 	tls {
 $issuer
 	}
-	# 平台的接口只收小 JSON（它自己限 1 MiB）；这里再兜一层底，超过的直接回 413。
+	# 为 10 MiB 宣传图和同一份表单留出空间。各接口仍由平台单独限制。
 	request_body {
-		max_size 10MB
+		max_size 12MB
 	}
 	encode zstd gzip
 	header -Server
@@ -563,9 +563,9 @@ $ORIGIN {
 	tls {
 $issuer
 	}
-	# 平台的接口只收小 JSON（它自己限 1 MiB）；这里再兜一层底，超过的直接回 413。
+	# 为 10 MiB 宣传图和同一份表单留出空间。各接口仍由平台单独限制。
 	request_body {
-		max_size 10MB
+		max_size 12MB
 	}
 	encode zstd gzip
 	header -Server

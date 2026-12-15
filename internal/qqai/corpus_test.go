@@ -127,7 +127,7 @@ var corpus = []corpusCase{
 	{n: 44, text: "API Key 是 sk-TEST-ONLY，帮我查单", who: "own", entry: entryLocal, want: qqcmd.TextUnknown},
 	{n: 45, text: "今天订单请发给 someone@example.invalid", who: "own", entry: entryLocal, want: qqcmd.TextUnknown},
 	{n: 46, text: "/今日流水", who: "own", entry: entryDict, want: "今日流水 12-08｜"},
-	{n: 47, text: "帮助", who: "own", entry: entryDict, want: "可用指令｜今日流水／本期流水／流水 时间／组件流水 组件 时间／排行 时间 前N\n" +
+	{n: 47, text: "帮助", who: "own", entry: entryDict, want: "可用指令｜今日流水／本期流水／流水 时间／账号流水 账号名 时间／组件流水 组件 时间／排行 时间 前N\n" +
 		qqcmd.TextHelpSpans + "\n" + qqcmd.TextHelpAsk},
 	{n: 48, text: "绑定 0123456789", who: "own", entry: entryDict, want: qqcmd.ProblemBadCode},
 	{n: 49, text: `/组件流水 "月光 工坊" 本期`, who: "own", entry: entryDict, want: "月光 工坊｜本期 11-22～12-08｜"},

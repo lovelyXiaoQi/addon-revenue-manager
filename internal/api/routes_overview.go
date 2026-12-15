@@ -36,7 +36,12 @@ import (
 //   - 发往网易、作品操作里停下来等人的几类（works.operate；b97，判断在 internal/pending 的 Stops，通知用的是同一份）：
 //     send_unknown、uncertain_creates、work_op_unknown、dlc_missing、send_awaiting_commit、send_failed、send_confirm_queue、
 //     work_op_confirm_queue、send_approved_idle、sent_not_applied、accepted_not_online，每类一条，entries 是其中的每一件。
-//     send_approved_idle 另给没有 works.operate 的提交人、审批人（只列自己提交的、自己批准的）。
+//     send_approved_idle 另给没有 works.operate 的提交人、审批人（只列自己提交的、自己批准的）；
+//   - 推广位里停下来等人的几类（b175；要 promotions.view，网易待更正之外的四类——等待二次确认、确认已过期、结果不明、
+//     可重试——另要 promotions.apply，能确认、回查、重试的人；判断在 internal/promotions 的 PendingAttention，和推广位页面
+//     同一套，internal/pending 的 Promotions 转成这里的样子）：
+//     promotion_confirm、promotion_confirm_expired、promotion_unknown、promotion_retry、promotion_to_modify，每类一条，entries 是
+//     其中的每一件。侧栏「推广位」的角标是这几类的 count 之和（和「上传」的角标一样从这里取数）。
 //
 // 前五类和最后两类的判断写在 internal/pending（前五类通知用的是同一套），这里只按权限挑、转成响应。
 // 文字由前端按 kind 组织，这里只给数字和名字。
@@ -60,14 +65,20 @@ func (s *Server) routesOverview(api huma.API) {
 			"send_approved_idle 已批准超过 24 小时没动（没有 works.operate 的提交人、审批人只看到自己提交的、自己批准的）、sent_not_applied" +
 			" 传到网易超过 24 小时、作品还是待提交审核、没有提审（master_not_attached：资料要求挂到主包而平台还没挂）、accepted_not_online 审核" +
 			"通过超过 24 小时、没上架也没有平台做的预约上架（网易上记着预约时刻的也不算）、review_rejected_idle 审核驳回超过 24 小时（从最近一轮驳回算），没有新的提审 / 自测、" +
-			"也没有新的更新提交（at 是看到驳回的时刻；没有 works.operate 的组件负责人只看到自己负责的，并且要有 items.view——打得开组件页；没有的不给这一类，驳回的通知照旧）。只读库，不读网易。",
+			"也没有新的更新提交（at 是看到驳回的时刻；没有 works.operate 的组件负责人只看到自己负责的，并且要有 items.view——打得开组件页；没有的不给这一类，驳回的通知照旧）。" +
+			"最后是推广位里停下来等人的几类（promotions.view；网易待更正之外的四类另要 promotions.apply；只算启用中的网易账号；有的才列，每类一条，形状同上）：" +
+			"promotion_confirm 等待二次确认（要紧；valid_until 是确认截止）、promotion_confirm_expired 二次确认已过期（要紧；valid_until 是" +
+			"过了的那个截止；确认不了了，这一笔还占着这个开发者，要取消后才能继续申请）、promotion_unknown 结果不明（要紧；release_at 是" +
+			"可以核实未受理的时刻；code 为 receipt_conflict 时回执和网易记录对不上）、promotion_retry 排期时段的申请确定没发出过、时段结束" +
+			"（valid_until）前还能重试、promotion_to_modify 网易的申请记录要求更正（推广位页面完整读到网易的申请记录时记进库，再读时整批替换）。" +
+			"侧栏「推广位」的角标是这五类的 count 之和。只读库，不读网易。",
 	}, fullSession()), s.listTodos)
 }
 
 // todoView 是一条待处理事项：按 kind 带不同的字段，JSON 里只出现这一种 kind 的字段（见 MarshalJSON；
 // 结构上的 omitempty 只是让接口文档把它们标成可选）。
 type todoView struct {
-	Kind string `json:"kind" enum:"account_expired,account_error,bank_missing,period_uncalculated,bank_mismatch,deductions_changed,shares_changed,sync_failed,payout_due,shares_missing,program_fault,notify_no_channel,qq_problem,qq_review,submissions_pending,submissions_returned,send_unknown,uncertain_creates,work_op_unknown,dlc_missing,send_awaiting_commit,send_failed,send_confirm_queue,work_op_confirm_queue,send_approved_idle,sent_not_applied,accepted_not_online,review_rejected_idle"`
+	Kind string `json:"kind" enum:"account_expired,account_error,bank_missing,period_uncalculated,bank_mismatch,deductions_changed,shares_changed,sync_failed,payout_due,shares_missing,program_fault,notify_no_channel,qq_problem,qq_review,submissions_pending,submissions_returned,send_unknown,uncertain_creates,work_op_unknown,dlc_missing,send_awaiting_commit,send_failed,send_confirm_queue,work_op_confirm_queue,send_approved_idle,sent_not_applied,accepted_not_online,review_rejected_idle,promotion_confirm,promotion_confirm_expired,promotion_unknown,promotion_retry,promotion_to_modify"`
 	// account_expired、account_error（还有 last_error，与 sync_failed 共用）
 	AccountID    int64  `json:"account_id,omitempty"`
 	AccountLabel string `json:"account_label,omitempty"`
@@ -93,21 +104,22 @@ type todoView struct {
 	ComponentIDs []int64 `json:"component_ids,omitempty"`
 	// program_fault（还有 failures）
 	Where string `json:"where,omitempty" doc:"program_fault：哪一处后台处理（如\"读网易：看站内消息\"）"`
-	Since int64  `json:"since,omitempty" doc:"program_fault：这一串的第一次（Unix 秒）；qq_problem：问题从什么时候开始；发往网易、作品操作的几类：最早的那一件的时刻"`
+	Since int64  `json:"since,omitempty" doc:"program_fault：这一串的第一次（Unix 秒）；qq_problem：问题从什么时候开始；发往网易、作品操作、推广位的几类：最早的那一件的时刻"`
 	// qq_problem（还有 since）
 	Problem string `json:"problem,omitempty" enum:"terminal,target,offline,proactive_denied,active_stopped,channel_missing,channel_disabled" doc:"qq_problem：channel_missing 目标群已确认却没有 QQ 通知渠道、channel_disabled QQ 通知渠道停用了（通知不会发到群里）；terminal 长连接终态（凭据不对、封禁、下线……）；target 目标群不可用或机器人被移出；offline 长连接断开超过 2 分钟；proactive_denied 主动发送开着、目标群未授权机器人主动发言；active_stopped 主动发送暂停了、而不是因为目标群未授权（不认识的错误码，或者已授权仍被拒发）"`
 	Reason  string `json:"reason,omitempty" doc:"qq_problem：原因（固定的说法、错误码）；qq_problem 时总是出现，没有时为空字符串"`
 	// qq_review、notify_no_channel、submissions_pending、submissions_returned
-	Count     int   `json:"count,omitempty" doc:"qq_review：结果待核的条数；notify_no_channel：最近 24 小时里产生、没有地方发的通知条数；submissions_pending、submissions_returned：提交的份数；shares_changed：分成设置变了的组件个数（各「账号 × 平台」相加）；发往网易、作品操作的几类：entries 的件数（uncertain_creates 是各账号条数之和）"`
+	Count     int   `json:"count,omitempty" doc:"qq_review：结果待核的条数；notify_no_channel：最近 24 小时里产生、没有地方发的通知条数；submissions_pending、submissions_returned：提交的份数；shares_changed：分成设置变了的组件个数（各「账号 × 平台」相加）；发往网易、作品操作、推广位的几类：entries 的件数（uncertain_creates 是各账号条数之和）"`
 	ChannelID int64 `json:"channel_id,omitempty" doc:"qq_review：QQ 渠道的编号"`
-	// 发往网易、作品操作的几类（b97；还有 count、since）
-	Urgent  bool            `json:"urgent,omitempty" doc:"发往网易、作品操作的几类：这一类里有要紧的（entries 里 urgent 为真的）"`
-	Entries []todoEntryView `json:"entries,omitempty" doc:"发往网易、作品操作的几类：其中的每一件，先后同 since"`
+	// 发往网易、作品操作、推广位的几类（b97、b175；还有 count、since）
+	Urgent  bool            `json:"urgent,omitempty" doc:"发往网易、作品操作、推广位的几类：这一类里有要紧的（entries 里 urgent 为真的）"`
+	Entries []todoEntryView `json:"entries,omitempty" doc:"发往网易、作品操作、推广位的几类：其中的每一件；推广位的几类里有截止的按截止、早的在前，别的先后同 since"`
 }
 
-// todoEntryView 是发往网易、作品操作那几类待处理里的一件（pending.Entry）。各类用到的字段不同，用不到的是 null、空串、0、false、
-// 空数组。链接：有 submission_id 的链到提交（/uploads/{submission_id}）；作品操作、副包缺失、传到网易还没提审、审核通过还没上架
-// 链到组件（/components/{component_id}，作品操作在那里）；uncertain_creates 链到网易账号页。
+// todoEntryView 是发往网易、作品操作、推广位那几类待处理里的一件（pending.Entry）。各类用到的字段不同，用不到的是 null、空串、0、
+// false、空数组。链接：有 submission_id 的链到提交（/uploads/{submission_id}）；作品操作、副包缺失、传到网易还没提审、审核通过还没
+// 上架链到组件（/components/{component_id}，作品操作在那里）；uncertain_creates 链到网易账号页；推广位的几类链到推广位页面的那个
+// 账号（account_id；promotion_id 是那一笔申请）。
 type todoEntryView struct {
 	SubmissionID      *int64   `json:"submission_id" doc:"提交编号：发往网易的几类；传到网易还没提审时是最近一次传到网易的那份；uncertain_creates 是最早那一条的（没有时 null）"`
 	SubmissionKind    string   `json:"submission_kind" enum:"new,update," doc:"发往网易的几类：new 新建、update 更新；别的为空串"`
@@ -120,17 +132,23 @@ type todoEntryView struct {
 	AccountLabel      string   `json:"account_label"`
 	Title             string   `json:"title" doc:"发往网易的几类：提交里的作品名；uncertain_creates：最早那一条的作品名；别的为空串（看 component_name）"`
 	Platform          string   `json:"platform" enum:"pe,pc,"`
-	At                int64    `json:"at" doc:"从什么时候起（Unix 秒）：发往网易的几类是进入这个状态的时刻；uncertain_creates 是最早那一条结果不明的时刻；作品操作是最近一次变动；dlc_missing 是那次挂到主包做成的时刻；sent_not_applied 是传到网易的时刻；accepted_not_online 是看到审核通过的时刻"`
-	Urgent            bool     `json:"urgent" doc:"要紧：send_unknown、uncertain_creates、work_op_unknown、dlc_missing 都是；send_awaiting_commit 离回执过期不到 30 分钟（含已过期）的是"`
-	Code              string   `json:"code" doc:"send_failed、send_unknown、send_confirm_queue、work_op_unknown、work_op_confirm_queue：error_code（work_op_unknown 里 slaves_missing、related_changed、unexpected_online 要单独标出）；没有时空串"`
+	At                int64    `json:"at" doc:"从什么时候起（Unix 秒）：发往网易的几类是进入这个状态的时刻；uncertain_creates 是最早那一条结果不明的时刻；作品操作是最近一次变动；dlc_missing 是那次挂到主包做成的时刻；sent_not_applied 是传到网易的时刻；accepted_not_online 是看到审核通过的时刻；promotion_confirm、promotion_confirm_expired、promotion_unknown、promotion_retry 是那笔申请最近一次变动（进入这个状态）的时刻；promotion_to_modify 是在网易申请的时刻"`
+	Urgent            bool     `json:"urgent" doc:"要紧：send_unknown、uncertain_creates、work_op_unknown、dlc_missing、promotion_confirm、promotion_confirm_expired、promotion_unknown 都是；send_awaiting_commit 离回执过期不到 30 分钟（含已过期）的是"`
+	Code              string   `json:"code" doc:"send_failed、send_unknown、send_confirm_queue、work_op_unknown、work_op_confirm_queue：error_code（work_op_unknown 里 slaves_missing、related_changed、unexpected_online 要单独标出）；promotion_unknown：回执和网易记录对不上时是 receipt_conflict；没有时空串"`
 	Fields            []string `json:"fields" doc:"send_failed、网易明确拒绝时：网易指出的字段名（不带网易的文案）；别的为空数组"`
-	ValidUntil        *int64   `json:"valid_until" doc:"send_awaiting_commit：回执在这之前确认有效（同 send.receipts_valid_until）；没有回执、别的为 null"`
+	ValidUntil        *int64   `json:"valid_until" doc:"send_awaiting_commit：回执在这之前确认有效（同 send.receipts_valid_until）；promotion_confirm：确认截止；promotion_confirm_expired：已经过了的确认截止；promotion_retry：时段结束，之后不能重试；没有回执、别的为 null"`
 	Count             int      `json:"count" doc:"uncertain_creates：这个账号名下几条；dlc_missing：少了几件副包；别的为 0"`
 	MasterName        string   `json:"master_name" doc:"dlc_missing：主包名；别的为空串"`
 	MasterNotAttached bool     `json:"master_not_attached" doc:"sent_not_applied：资料要求挂到主包（send.dlc_not_sent）而平台还没挂过"`
 	// b110。
 	UncertainCreateIDs        []int64 `json:"uncertain_create_ids" doc:"uncertain_creates：这个账号名下没了结的那几条的编号（早的在前，最多 20 个；页面定位到具体那一条）；别的为空数组"`
 	RelatedChangedVersionOnly bool    `json:"related_changed_version_only" doc:"work_op_unknown：related_changed 里只有主包的 item_version 变了（同作品操作的 related_changed_version_only，页面用平常的说法）；别的为 false"`
+	// b175：推广位的几类。
+	PromotionID   string `json:"promotion_id" doc:"推广位里除 promotion_to_modify 之外的几类：本地申请操作的编号（同 /api/promotions/{account_id}/applications 里的 id；promotion_retry 是没发出去的那一笔，promotion_confirm_expired 是要取消的那一笔）；别的为空串"`
+	ItemID        string `json:"item_id" doc:"推广位的几类：作品 ID（promotion_to_modify 是网易记录里的，也可能是电脑版的）；别的为空串"`
+	StartTime     *int64 `json:"start_time" doc:"推广位的几类：展示周（北京周一零时，Unix 秒）；别的为 null"`
+	ReleaseAt     *int64 `json:"release_at" doc:"promotion_unknown：从这时起可以核实未受理（同申请的 release_at；回执冲突、有回执时为 null）；别的为 null"`
+	ApplicationID string `json:"application_id" doc:"promotion_to_modify：网易的申请编号；promotion_unknown：回执里的编号（有时）；别的为空串"`
 }
 
 func entryView(e pending.Entry) todoEntryView {
@@ -144,7 +162,8 @@ func entryView(e pending.Entry) todoEntryView {
 		ListingID: id(e.ListingID), ComponentID: id(e.ComponentID), ComponentName: e.ComponentName, AccountID: e.AccountID,
 		AccountLabel: e.AccountLabel, Title: e.Title, Platform: e.Platform, At: e.At, Urgent: e.Urgent, Code: e.Code, Fields: e.Fields,
 		ValidUntil: id(e.ValidUntil), Count: e.Count, MasterName: e.MasterName, MasterNotAttached: e.MasterNotAttached,
-		UncertainCreateIDs: e.UncertainCreateIDs, RelatedChangedVersionOnly: e.RelatedChangedVersionOnly}
+		UncertainCreateIDs: e.UncertainCreateIDs, RelatedChangedVersionOnly: e.RelatedChangedVersionOnly,
+		PromotionID: e.PromotionID, ItemID: e.ItemID, StartTime: id(e.StartTime), ReleaseAt: id(e.ReleaseAt), ApplicationID: e.ApplicationID}
 	if v.Fields == nil {
 		v.Fields = []string{}
 	}
@@ -154,7 +173,7 @@ func entryView(e pending.Entry) todoEntryView {
 	return v
 }
 
-// stopTodo 是一类发往网易、作品操作的待处理（entries 已按调用者挑过）。
+// stopTodo 是一类发往网易、作品操作、推广位的待处理（entries 已按调用者挑过）。
 func stopTodo(kind string, entries []pending.Entry) todoView {
 	g := pending.Group{Kind: kind, Entries: entries}
 	t := todoView{Kind: kind, Since: g.Since(), Urgent: g.Urgent(), Entries: make([]todoEntryView, 0, len(entries))}
@@ -171,7 +190,7 @@ func stopTodo(kind string, entries []pending.Entry) todoView {
 
 var stopKinds = func() map[string]bool {
 	out := map[string]bool{}
-	for _, k := range pending.StopKinds {
+	for _, k := range append(slices.Clone(pending.StopKinds), pending.PromotionKinds...) {
 		out[k] = true
 	}
 	return out
@@ -439,6 +458,21 @@ func (s *Server) listTodos(ctx context.Context, _ *struct{}) (*body[[]todoView],
 			if len(entries) > 0 {
 				out = append(out, stopTodo(g.Kind, entries))
 			}
+		}
+	}
+	// 推广位里停下来等人的几类（b175）：要 promotions.view（推广位页面看全部账号）；网易待更正之外的几类另要 promotions.apply
+	// （确认、取消、回查、重试都要它），网易待更正只要看得到记录。
+	if p.Has("promotions.view") {
+		groups, err := pending.Promotions(ctx, s.deps.Catalog.DB, s.now())
+		if err != nil {
+			return nil, err
+		}
+		apply := p.Has("promotions.apply")
+		for _, g := range groups {
+			if g.Kind != pending.KindPromotionToModify && !apply {
+				continue
+			}
+			out = append(out, stopTodo(g.Kind, g.Entries))
 		}
 	}
 	return respond(out), nil

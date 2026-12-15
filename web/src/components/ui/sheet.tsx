@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { XIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { DismissToasts } from '@/components/ui/dismiss-toasts'
 
 /**
  * 抽屉：side=left 从左侧滑入（窄屏下的主导航）；side=bottom 从底部升起（手机上的「筛选」弹层）。焦点锁定、Esc 关闭由 Base UI Dialog 提供。
@@ -26,12 +27,12 @@ function SheetContent({
     <SheetPrimitive.Portal>
       <SheetPrimitive.Backdrop
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-50 bg-scrim transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
+        className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--dur-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
       />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         className={cn(
-          'fixed z-50 flex flex-col text-ink shadow-overlay outline-none transition-transform duration-200 ease-out',
+          'fixed z-50 flex flex-col text-ink shadow-overlay outline-none transition-transform duration-(--dur-base) ease-(--ease-enter)',
           side === 'left'
             ? 'inset-y-0 left-0 w-[min(280px,calc(100%-3rem))] border-r border-line bg-side data-ending-style:-translate-x-full data-starting-style:-translate-x-full'
             : 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-lg border-t border-line bg-surf pb-[env(safe-area-inset-bottom)] data-ending-style:translate-y-full data-starting-style:translate-y-full',
@@ -39,6 +40,7 @@ function SheetContent({
         )}
         {...props}
       >
+        <DismissToasts />
         {children}
         <SheetPrimitive.Close
           data-slot="sheet-close"

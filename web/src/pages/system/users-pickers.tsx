@@ -11,13 +11,13 @@ import type { ComponentOption, MemberOption } from '@/types/admin'
  */
 
 const fieldClassName =
-  'flex min-h-8 w-full min-w-0 flex-wrap items-center gap-1 rounded-md border border-line2 bg-surf px-1.5 py-[3px] text-base text-ink transition-colors duration-150 hover:border-ink3 focus-within:border-acc focus-within:outline-1 focus-within:outline-offset-0 focus-within:outline-acc has-[input[disabled]]:cursor-not-allowed has-[input[disabled]]:bg-track'
+  'flex min-h-8 w-full min-w-0 flex-wrap items-center gap-1 rounded-md border border-line2 bg-surf px-1.5 py-[3px] text-base text-ink transition-colors duration-(--dur-fast) hover:border-ink3 focus-within:border-acc focus-within:outline-1 focus-within:outline-offset-0 focus-within:outline-acc has-[input[disabled]]:cursor-not-allowed has-[input[disabled]]:bg-track'
 
 const inputClassName =
   'h-6 min-w-24 flex-1 border-0 bg-transparent px-1 text-base text-ink outline-none placeholder:text-ink3 disabled:cursor-not-allowed'
 
 const popupClassName =
-  'max-h-[min(var(--available-height),20rem)] w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-lg border border-line2 bg-surf p-1 text-ink shadow-overlay outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0'
+  'max-h-[min(var(--available-height),20rem)] w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-lg border border-line2 bg-surf p-1 text-ink shadow-overlay outline-none transition-[opacity,scale] duration-(--dur-fast) ease-(--ease-enter) data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0'
 
 const itemClassName =
   'grid min-h-8 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-md px-2 py-1 text-base text-ink outline-none select-none data-highlighted:bg-hover data-selected:font-medium'

@@ -123,6 +123,8 @@ type UserInfo struct {
 	// PayType 是结算类型（pay_type）原文：见过 company_owned、individual_withhold、individual_owned。没给、不是文字、带控制
 	// 字符、超过 64 个字节时为空串。收益预估据此决定估不估税。
 	PayType string
+	// PromotionAgreement 为真时网页要求本人确认推广协议，没给或看不懂时保持未知。
+	PromotionAgreement *bool
 }
 
 // UserInfo 取当前账号的信息；也用来检查会话是否还有效（失效时返回 ErrNotLoggedIn）。
@@ -132,11 +134,12 @@ func (c *Client) UserInfo(ctx context.Context, s *Session) (*UserInfo, error) {
 		return nil, err
 	}
 	var d struct {
-		UserID   flex `json:"user_id"`
-		Nickname flex `json:"nickname"`
-		Level    flex `json:"level"`
-		OnSale   flex `json:"onsale_item_count"`
-		PayType  flex `json:"pay_type"`
+		UserID    flex            `json:"user_id"`
+		Nickname  flex            `json:"nickname"`
+		Level     flex            `json:"level"`
+		OnSale    flex            `json:"onsale_item_count"`
+		PayType   flex            `json:"pay_type"`
+		Agreement json.RawMessage `json:"agreement"`
 	}
 	if !isJSONObject(data) || json.Unmarshal(data, &d) != nil {
 		return nil, formatError("账号信息")
@@ -146,8 +149,15 @@ func (c *Client) UserInfo(ctx context.Context, s *Session) (*UserInfo, error) {
 	if d.PayType.kind == flexString && len(strings.TrimSpace(d.PayType.text)) <= 64 {
 		payType = statementText(d.PayType)
 	}
+	var agreements struct {
+		Promotion flex `json:"promotion_banner"`
+	}
+	// 推广协议的形状变化不应影响正常登录。
+	if json.Unmarshal(d.Agreement, &agreements) != nil {
+		agreements.Promotion = flex{}
+	}
 	return &UserInfo{UserID: strings.TrimSpace(uid), Nickname: d.Nickname.str(), Level: d.Level.intOr0(),
-		OnSaleItemCount: d.OnSale.intOr0(), PayType: payType}, nil
+		OnSaleItemCount: d.OnSale.intOr0(), PayType: payType, PromotionAgreement: optionalBool(agreements.Promotion)}, nil
 }
 
 // Item 是作品列表里的一项。字段和顺序与 catalog.RemoteItem 完全相同，可以直接类型转换。

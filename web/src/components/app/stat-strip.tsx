@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import { Children } from 'react'
 import type * as React from 'react'
 
+import { useHighlightOnChange } from '@/components/motion/highlight'
 import { Skeleton } from '@/components/ui/skeleton'
 
 /*
@@ -47,14 +48,19 @@ type StatProps = {
   value: React.ReactNode
   /** 数值下面的小字：对比、说明。 */
   note?: React.ReactNode
+  /** 数值本身（金额、计数）：刷新后变了，数值的底色闪一次。不给就不闪（换结算期、换条件时整格重新加载，不算）。 */
+  changed?: number | string | null
 }
 
 /** 统计条里的一格。 */
-function Stat({ label, value, note }: StatProps) {
+function Stat({ label, value, note, changed }: StatProps) {
+  const ref = useHighlightOnChange<HTMLElement>(changed, 'value')
   return (
     <div className="flex min-w-0 flex-col gap-0.5 bg-surf px-4 py-3.5">
       <dt className="text-xs text-ink3">{label}</dt>
-      <dd className="text-2xl font-semibold text-ink tabular-nums">{value}</dd>
+      <dd ref={ref} className="-mx-1 self-start rounded-sm px-1 text-2xl font-semibold text-ink tabular-nums">
+        {value}
+      </dd>
       {note && <dd className="text-xs text-ink2">{note}</dd>}
     </div>
   )

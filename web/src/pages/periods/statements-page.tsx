@@ -17,6 +17,7 @@ import { StatusTag } from '@/components/app/status-tag'
 import { Toolbar } from '@/components/app/toolbar'
 import { useTableSort } from '@/components/app/use-table-sort'
 import { Badge } from '@/components/ui/badge'
+import { CollapseRow } from '@/components/ui/collapse'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCaption, TableCell, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -200,12 +201,17 @@ function StatementRow({ s, window }: { s: NeteaseStatement; window: StatementWin
               onClick={() => setOpen((v) => !v)}
               className="-ml-1 inline-flex items-center rounded-sm px-1 hover:text-acc"
             >
-              <IconChevronDown className={cn('size-3.5 text-ink3 transition-transform duration-150', !open && '-rotate-90')} />
+              <IconChevronDown className={cn('size-3.5 text-ink3 transition-transform duration-(--dur-fast)', !open && '-rotate-90')} />
             </button>
             <span className="tabular-nums">{s.month}</span>
           </span>
+          {/* 手机宽度下：账号 · 平台收进固定的首列（省出位置给税前），状态列在很右边，也在首列里写一份 */}
+          <span className="mt-0.5 flex flex-col items-start gap-0.5 pl-5 font-normal sm:hidden">
+            <span className="text-xs text-ink2">{accountPlatform(s)}</span>
+            <StatusTag tone={status.tone}>{status.label}</StatusTag>
+          </span>
         </TableRowHeader>
-        <TableCell className="whitespace-nowrap">{accountPlatform(s)}</TableCell>
+        <TableCell className="whitespace-nowrap max-sm:hidden">{accountPlatform(s)}</TableCell>
         <TableCell numeric>
           <Num value={s.income_fen} kind="fen" />
         </TableCell>
@@ -236,13 +242,9 @@ function StatementRow({ s, window }: { s: NeteaseStatement; window: StatementWin
         <TableCell className="text-ink2">{payTypeLabel(s.type)}</TableCell>
         <TableCell className="text-ink2 tabular-nums">{s.op_time || <span className="text-ink3">{PLACEHOLDER}</span>}</TableCell>
       </TableRow>
-      {open && (
-        <TableRow id={id} className="[tbody>&]:hover:bg-transparent">
-          <TableCell colSpan={COLUMNS} className="bg-bg px-(--panel-x) py-2 whitespace-normal">
-            <Compare s={s} window={window} />
-          </TableCell>
-        </TableRow>
-      )}
+      <CollapseRow open={open} id={id} colSpan={COLUMNS} bodyClassName="bg-bg px-(--panel-x) py-2 whitespace-normal">
+        <Compare s={s} window={window} />
+      </CollapseRow>
     </>
   )
 }
@@ -326,7 +328,7 @@ function StatementsContent() {
             <TableHeader>
               <TableRow>
                 {(Object.keys(STATEMENT_LABELS) as StatementSortKey[]).map((key) => (
-                  <SortHead key={key} by={sort} col={key} numeric={NUMERIC_STATEMENT_COLUMNS.has(key)}>
+                  <SortHead key={key} by={sort} col={key} numeric={NUMERIC_STATEMENT_COLUMNS.has(key)} className={key === 'account' ? 'max-sm:hidden' : undefined}>
                     {STATEMENT_LABELS[key]}
                   </SortHead>
                 ))}

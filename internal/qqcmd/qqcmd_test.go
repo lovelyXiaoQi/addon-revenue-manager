@@ -49,9 +49,9 @@ func TestCommandsByPermission(t *testing.T) {
 		{own, "拉取状态", TextForbidden},
 		{none, "拉取状态", TextForbidden},
 
-		{all, "帮助", "可用指令｜今日流水／本期流水／流水 时间／组件流水 组件 时间／排行 时间 前N／作品状态 组件或状态／待处理事项／拉取状态" +
+		{all, "帮助", "可用指令｜今日流水／本期流水／流水 时间／账号流水 账号名 时间／组件流水 组件 时间／排行 时间 前N／作品状态 组件或状态／待处理事项／拉取状态" +
 			nl + TextHelpSpans},
-		{own, "帮助", "可用指令｜今日流水／本期流水／流水 时间／组件流水 组件 时间／排行 时间 前N" + nl + TextHelpSpans},
+		{own, "帮助", "可用指令｜今日流水／本期流水／流水 时间／账号流水 账号名 时间／组件流水 组件 时间／排行 时间 前N" + nl + TextHelpSpans},
 		{none, "帮助", TextNoCommands},
 
 		{all, "今日流水 本期", ProblemExtraArgs},

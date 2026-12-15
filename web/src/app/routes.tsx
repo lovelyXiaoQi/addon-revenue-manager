@@ -156,6 +156,11 @@ export const routes: RouteObject[] = [
             ],
           },
           {
+            path: 'promotions',
+            handle: handle({ title: '推广位', access: 'promotions' }),
+            lazy: load(() => import('@/pages/promotions/promotions-page'), (m) => m.PromotionsPage),
+          },
+          {
             path: 'system',
             children: [
               {

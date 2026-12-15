@@ -17,6 +17,7 @@ var replyTexts = map[string]string{
 	"TextNoPeriod": TextNoPeriod, "TextRateLimited": TextRateLimited, "TextFailed": TextFailed, "TextUnavailable": TextUnavailable,
 	"TextBadCode": TextBadCode, "TextBindLocked": TextBindLocked, "TextSenderTaken": TextSenderTaken, "TextUserTaken": TextUserTaken,
 	"ProblemNoComponent": ProblemNoComponent, "ProblemLongComponent": ProblemLongComponent, "ProblemExtraArgs": ProblemExtraArgs,
+	"TextNoAccount": TextNoAccount, "ProblemNoAccount": ProblemNoAccount, "ProblemLongAccount": ProblemLongAccount,
 	"ProblemQuote": ProblemQuote, "ProblemNoCode": ProblemNoCode, "ProblemBadCode": ProblemBadCode, "TextNoQQChannel": TextNoQQChannel,
 	"boundText": boundText("小 A", []string{"今日流水", "本期流水", "组件流水"}), "boundText（没有权限）": boundText("小 A", nil),
 	// 第二版
@@ -62,6 +63,9 @@ func TestReplyTextsGuideNextStep(t *testing.T) {
 		TextForbidden:        {"「帮助」"},
 		TextNoCommands:       {"管理员"},
 		TextNoItem:           {"「组件流水 #编号」"},
+		TextNoAccount:        {"「账号流水 #编号」"},
+		ProblemNoAccount:     {"「账号流水 账号名」", "「账号流水 #编号」"},
+		ProblemLongAccount:   {"#编号"},
 		ProblemNoComponent:   {"「组件流水 组件名」"},
 		ProblemLongComponent: {"#编号"},
 		TextRateLimited:      {"1 分钟"},
@@ -108,7 +112,7 @@ func TestReplyTextsMatchWebLabels(t *testing.T) {
 func TestBindReplyListsCommands(t *testing.T) {
 	fx := newFixture(t)
 	if got := fx.reply(fx.sender(), "绑定 "+fx.newCode("admin")); got !=
-		"已绑定 ADMIN。可用指令：今日流水／本期流水／流水／组件流水／排行／作品状态／待处理事项／拉取状态；随时发「帮助」再看" {
+		"已绑定 ADMIN。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行／作品状态／待处理事项／拉取状态；随时发「帮助」再看" {
 		t.Fatalf("%q", got)
 	}
 	if got := fx.reply(fx.sender(), "绑定 "+fx.newCode("none")); got != "已绑定 NONE。账号还没有可查的权限，请管理员在平台上分配；随时发「帮助」再看" {

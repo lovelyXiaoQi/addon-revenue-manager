@@ -9,6 +9,7 @@
 //	今日流水 / 当天流水                北京日期今天，能看的组件合计：净钻石、订单数（含退款的）、退款单数
 //	本期流水                          包含今天的已建结算期，从第一天到今天；没建回"本期未建立"（不建期、不拉取）
 //	流水 [时间] [按天]                 能看的组件合计，时间见 span.go（不写是今天）；按天的每天一行，最多 14 天
+//	账号流水 <网易账号> [时间] [按天]    一个账号下能看的组件合计，按平台里的账号名或 #编号查
 //	组件流水 <组件> [时间] [按天]       一个组件；名字、内部编号（可带 #）或 19 位作品 ID 精确匹配，重名列最多 3 个可见的
 //	排行 [时间] [前N] [按单数]          能看的组件按净钻石（或订单数）排，不写时间是本期（没有本期是本月），默认前 5、最多前 10
 //	作品状态 [组件 | 状态词]            items.view：各状态的组件个数；某一状态的组件；某个组件各平台的状态（不贴审核意见原文）
@@ -18,8 +19,9 @@
 //	绑定 <码>                        见 bind.go
 //
 // 口径和网页一致、复用同一套查询：流水只算要拉流水的平台（跳过拉取的不算，同 /api/flow/*），能看全部的看全部组件，只能看
-// 自己的看 catalog.VisibleComponentIDs；先按可见范围挑组件再求和。不可见的组件和不存在的组件回同一句。拉到了没有按
-// flow.FetchedRange 判断：一行都没拉到时只说"未拉取"，拉到了一部分时数字后面加"部分未拉取"，今天的数据带"截至 hh:mm"。
+// 自己的看 catalog.VisibleComponentIDs；先按可见范围挑组件再求和。涉及多个网易账号时同时列出每个账号的小计。
+// 不可见的组件或账号和不存在的回同一句。按 flow.FetchedRange 判断数据是否齐全：一行都没拉到时只说"未拉取"，
+// 拉到了一部分时数字后面加"部分未拉取"，今天的数据带"截至 hh:mm"。
 //
 // 硬规则：回复里没有任何金额（到账、应得、已付、结余、分成比例），不管发问人有什么权限——只有钻石数、单数、件数、日期和时刻。
 //
@@ -83,7 +85,7 @@ type Result struct {
 
 // Recognizer 是字典认不出来时的另一种识别（AI 意图识别，internal/qqai）：给它正文、发问人此刻能看到的组件名、今天的日期和这个人
 // 的上一条，它返回一条类型化的指令，或者 ok 为假（都不是）。只对已绑定、账号可用的人调用。它返回的指令和字典解析出来的走同一条
-// 校验（check）、权限和执行路径；绑定不受理（码必须由人在字典的写法里给出）。组件用名字（Components 里的一个），时间段用 token
+// 校验（check）、权限和执行路径；绑定、账号流水仅接受本地字典的写法。组件用名字（Components 里的一个），时间段用 token
 // （识别器给的是 token，由平台按北京日期算起止）。错误链里有 ErrRecognizerUnavailable 的回 TextUnavailable，别的错误按不认识回答。
 type Recognizer interface {
 	Recognize(ctx context.Context, in RecognizeInput) (cmd Command, ok bool, err error)
@@ -117,7 +119,7 @@ type Deps struct {
 	Catalog *catalog.Store
 	Flow    *flow.Store
 	Ledger  *ledger.Service
-	Netease pending.AccountLister // 网易账号管理器（*accounts.Manager）：待处理事项、拉取状态用
+	Netease pending.AccountLister // 网易账号管理器（*accounts.Manager）：流水的账号名和顺序、待处理事项、拉取状态
 	// Faults 是通知后台连续出的程序错误（*notify.Service 的 Faults），给待处理事项的"程序错误"一类；nil = 不列。
 	Faults     func() []notify.Fault
 	Recognizer Recognizer
@@ -297,11 +299,11 @@ func (s *Service) recognize(ctx context.Context, v *iam.Viewer, text string, tod
 		in.Prev = &pc
 	}
 	cmd, ok, err := s.deps.Recognizer.Recognize(ctx, in)
-	if err != nil || !ok || cmd.Kind == KindBind {
-		return Command{}, false, err // 绑定不受理
+	if err != nil || !ok {
+		return Command{}, false, err
 	}
-	c, problem := check(cmd)
-	if problem != "" {
+	c, valid := Valid(cmd)
+	if !valid {
 		return Command{}, false, nil
 	}
 	if prevName != "" && c.Component != "" && strings.EqualFold(normalizeName(c.Component), prevName) {

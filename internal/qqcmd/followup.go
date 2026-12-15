@@ -85,6 +85,13 @@ func (f *followups) remember(m Message, cmd Command, r ran) {
 	if cmd.Kind == KindHelp || cmd.Kind == KindBind || (r.outcome != OutcomeOK && r.outcome != OutcomeAmbiguous) {
 		return
 	}
+	// 账号流水只在本地处理。清掉上次的组件选项，也不把账号名留给识别器。
+	if cmd.Kind == KindAccount {
+		f.mu.Lock()
+		delete(f.m, followupKey(m))
+		f.mu.Unlock()
+		return
+	}
 	e := followup{cmd: cmd, component: r.component, choices: r.choices, at: m.At}
 	switch {
 	case r.component != 0:

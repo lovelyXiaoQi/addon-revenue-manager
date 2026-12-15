@@ -71,9 +71,10 @@ export type QqSampleState = Omit<QqBot, 'channel_id' | 'held' | 'review' | 'prob
 
 /** 指令面板这一版的面板项（同 qqchan 的 panelItems，一字不差）。 */
 const PANEL_ITEMS: QqPanel['items'] = [
-  { name: '今日流水', desc: '今天全部可见组件的流水' },
-  { name: '本期流水', desc: '本结算期到今天的流水' },
+  { name: '今日流水', desc: '今日合计和各账号流水' },
+  { name: '本期流水', desc: '本期至今合计和各账号流水' },
   { name: '流水 昨天', desc: '可换成 上周、11月、最近7天' },
+  { name: '账号流水', desc: '接网易账号名，可再接时间' },
   { name: '组件流水', desc: '接组件名，可再接时间' },
   { name: '排行 本期', desc: '本期流水前五，可接 按单数' },
   { name: '作品状态', desc: '各状态的作品数，可接组件名' },
@@ -82,7 +83,7 @@ const PANEL_ITEMS: QqPanel['items'] = [
   { name: '帮助', desc: '能用的指令和写法' },
   { name: '绑定', desc: '接平台生成的 8 位绑定码' },
 ]
-const PANEL_VERSION = 1
+const PANEL_VERSION = 3
 
 /** 没同步过的指令面板。 */
 function panelNever(): QqPanel {

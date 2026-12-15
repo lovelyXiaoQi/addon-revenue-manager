@@ -528,6 +528,29 @@ export function titleLine(s: { kind: SubmissionKind; title: string; component_na
   return { title: s.title, component: s.kind === 'update' && s.component_name !== s.title ? s.component_name : '' }
 }
 
+/**
+ * 手机上列表的一项（宽屏上是表格的一行）：第一行作品名（没填时「未填作品名」，untitled 为真时弱化）和状态；
+ * 第二行编号、账号 · 平台、种类、更新的组件名（和作品名不同时），时间由页面接在后面。
+ */
+export function uploadCard(s: Pick<SubmissionSummary, 'id' | 'kind' | 'title' | 'component_name' | 'account_label' | 'platform'>): {
+  title: string
+  untitled: boolean
+  meta: string[]
+} {
+  const { title, component } = titleLine(s)
+  const meta = [`#${s.id}`, `${s.account_label} · ${platformLabel(s.platform)}`, kindLabel(s.kind)]
+  if (component) meta.push(component)
+  return { title: title || '未填作品名', untitled: !title, meta }
+}
+
+/** 手机上「筛选」弹层收起后，列表上方已生效的条件（各自能去掉）。 */
+export function uploadFilterChips(view: ListView, showMine: boolean): { label: string; keys: readonly string[] }[] {
+  const chips: { label: string; keys: readonly string[] }[] = []
+  if (view.state) chips.push({ label: stateTag(view.state).label, keys: ['state'] })
+  if (showMine && view.mine) chips.push({ label: '只看我的', keys: ['mine'] })
+  return chips
+}
+
 // ───────────────────────── 列表的排序 ─────────────────────────
 
 export type UploadSortKey = 'id' | 'title' | 'account' | 'kind' | 'state' | 'creator' | 'submitted' | 'updated'

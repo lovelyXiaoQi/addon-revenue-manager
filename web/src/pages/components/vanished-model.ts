@@ -30,3 +30,12 @@ export function defaultVanishedRange(missingSince: UnixSeconds): { from: Day; to
   const to = dayOf(missingSince)
   return { from: addDays(to, -29), to }
 }
+
+/** 补拉对话框的快捷项：按消失那天往前数（消失那天、前 7 天、前 30 天），不按今天。 */
+export function vanishedShortcuts(vanished: Day): { key: string; label: string; range: { from: Day; to: Day } }[] {
+  return [
+    { key: 'day', label: '消失那天', range: { from: vanished, to: vanished } },
+    { key: '7d', label: '消失前 7 天', range: { from: addDays(vanished, -6), to: vanished } },
+    { key: '30d', label: '消失前 30 天', range: { from: addDays(vanished, -29), to: vanished } },
+  ]
+}

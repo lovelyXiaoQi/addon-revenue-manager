@@ -93,6 +93,16 @@ export function IconUpload(props: IconProps) {
   )
 }
 
+export function IconPromotion(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+      <path d="m2 11 3.5-3.5 3 3L11 8l3 3" />
+      <circle cx="10.8" cy="5.7" r=".7" />
+    </Icon>
+  )
+}
+
 export function IconKey(props: IconProps) {
   return (
     <Icon {...props}>

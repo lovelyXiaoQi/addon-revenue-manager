@@ -96,6 +96,46 @@ export function clampPage(page: number, total: number, size = PAGE_SIZE): number
   return Math.min(page, Math.max(1, Math.ceil(total / size)))
 }
 
+// ───────────────────────── 打款记录的排序 ─────────────────────────
+/*
+ * 接口按打款日期倒序（同一天后记的在前）一页页给。按这个先后看时照常一页页要；按别的列排时先把符合条件的全部取回来
+ * （api/queries/payments.ts 的 useAllPayments），排好再按 PAGE_SIZE 分页：排的是全部记录，不是眼前这一页。
+ */
+
+export type PaymentSortKey = 'date' | 'member' | 'amount' | 'postTax' | 'created'
+
+/** 名字第一次点升序，日期、金额、时间第一次点降序。 */
+export const PAYMENT_SORT_COLUMNS = { date: 'desc', member: 'asc', amount: 'desc', postTax: 'desc', created: 'desc' } as const
+
+/** 页面默认的先后（就是接口的先后）。 */
+export const PAYMENT_DEFAULT_SORT = { key: 'date', dir: 'desc' } as const satisfies { key: PaymentSortKey; dir: 'asc' | 'desc' }
+
+/** 是不是接口自己的先后（打款日期倒序）：是的话照常按页向接口要。 */
+export function serverOrdered(sort: { key: PaymentSortKey; dir: 'asc' | 'desc' } | null): boolean {
+  return sort === null || (sort.key === PAYMENT_DEFAULT_SORT.key && sort.dir === PAYMENT_DEFAULT_SORT.dir)
+}
+
+/** 一笔打款在某一列上用来比较的值：没填税后的是空值（不论升降都排在最后）。日期同一天的按记录编号定先后。 */
+export function paymentSortValue(p: Payment, key: PaymentSortKey): string | number | null {
+  switch (key) {
+    case 'date':
+      return p.payment_date
+    case 'member':
+      return p.member_name
+    case 'amount':
+      return p.amount_fen
+    case 'postTax':
+      return p.post_tax_fen
+    case 'created':
+      return p.created_at
+  }
+}
+
+/** 排好的全部记录里的第 page 页。 */
+export function slicePage<T>(rows: readonly T[], page: number, size = PAGE_SIZE): T[] {
+  return rows.slice((page - 1) * size, page * size)
+}
+
 // ───────────────────────── 记一笔打款 ─────────────────────────
 
 export type PaymentDraft = {

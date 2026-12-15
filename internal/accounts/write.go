@@ -22,7 +22,7 @@ import (
 
 // GetFileToken 要一个上传凭证（netease.Client.GetFileToken）。错误同 ReadItemDetail；账号停用时不发。
 func (m *Manager) GetFileToken(ctx context.Context, accountID int64, fileType string, secure bool) (*netease.FileToken, error) {
-	ctx = Foreground(ctx) // b88：发往网易是人发起的，排在后台前面（见 queue.go）
+	ctx = promotionPriority(ctx) // 人工操作排在前台，定时推广走后台队列。
 	var tok *netease.FileToken
 	err := m.source(ctx, accountID, "要上传凭证", func(s *netease.Session) error {
 		var err error
@@ -38,6 +38,10 @@ func (m *Manager) GetFileToken(ctx context.Context, accountID int64, fileType st
 // UploadFile 把文件传到凭证里的地址（netease.Client.UploadFile，只发一次）：不占账号的锁、不等限速，只等这个账号上一个文件
 // 传完。err 只是本地的问题（账号不存在 404、ctx 取消）；传的结果在 UploadResult 里。
 func (m *Manager) UploadFile(ctx context.Context, accountID int64, tok *netease.FileToken, f netease.UploadFile) (*netease.UploadResult, error) {
+	return m.uploadFile(ctx, accountID, tok, f, nil)
+}
+
+func (m *Manager) uploadFile(ctx context.Context, accountID int64, tok *netease.FileToken, f netease.UploadFile, before func() error) (*netease.UploadResult, error) {
 	var one int
 	err := m.DB.QueryRowContext(ctx, `SELECT 1 FROM netease_accounts WHERE id = ?`, accountID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -55,6 +59,11 @@ func (m *Manager) UploadFile(ctx context.Context, accountID int64, tok *netease.
 	defer func() { <-st.upload }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if before != nil {
+		if err := before(); err != nil {
+			return nil, err
+		}
 	}
 	var res *netease.UploadResult
 	if !m.guards.Run(m.Log, "传文件到网易", func() { res = m.Client.UploadFile(ctx, tok, f) }) {
@@ -92,7 +101,7 @@ func (m *Manager) OperateWork(ctx context.Context, accountID int64, itemID, op s
 
 // writeOnce 是写请求的共用部分（WriteItem、OperateWork）：what 是日志里说的事。
 func (m *Manager) writeOnce(ctx context.Context, accountID int64, what string, send func(*netease.Session) *netease.WriteResult) (*netease.WriteResult, error) {
-	ctx = Foreground(ctx) // b88：写作品、作品操作是人发起的，排在后台前面（见 queue.go）
+	ctx = promotionPriority(ctx) // 人工操作排在前台，定时推广走后台队列。
 	st, tok, row, err := m.begin(ctx, accountID)
 	if err != nil {
 		return nil, err

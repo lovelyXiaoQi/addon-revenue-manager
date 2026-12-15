@@ -14,6 +14,7 @@ import { IconChevronDown } from '@/components/app/icons'
 import { Panel, PanelHeader } from '@/components/app/panel'
 import { StatusTag } from '@/components/app/status-tag'
 import { Badge } from '@/components/ui/badge'
+import { CollapsePanel } from '@/components/ui/collapse'
 import { Skeleton } from '@/components/ui/skeleton'
 import { dayOf } from '@/lib/bjtime'
 import { PLACEHOLDER, formatFen, formatInteger, formatSharePercent, formatYuan } from '@/lib/format'
@@ -105,7 +106,7 @@ function CardHead({
             </span>
           )}
         </span>
-        <IconChevronDown aria-hidden className={cn('size-4 shrink-0 text-ink3 transition-transform duration-150', open && 'rotate-180')} />
+        <IconChevronDown aria-hidden className={cn('size-4 shrink-0 text-ink3 transition-transform duration-(--dur-fast)', open && 'rotate-180')} />
       </button>
       {href && (
         <Link to={href} aria-label={hrefLabel} title="收益详情" className="grid size-8 shrink-0 place-items-center rounded-md text-ink3 hover:bg-hover hover:text-ink">
@@ -200,8 +201,8 @@ export function ProfitCard({
         href={m ? incomeHref(label, pair.account_id) : undefined}
         hrefLabel={`${pair.account_label} 收益详情`}
       />
-      {open && (
-        <div id={id} className="flex flex-col gap-2 px-3 pb-3">
+      <CollapsePanel open={open} id={id}>
+        <div className="flex flex-col gap-2 px-3 pb-3">
           {pe && (
             <Section>
               <Line
@@ -250,7 +251,7 @@ export function ProfitCard({
             </Section>
           )}
         </div>
-      )}
+      </CollapsePanel>
     </section>
   )
 }
@@ -277,8 +278,8 @@ export function TotalCard({ estimate }: { estimate: Estimate }) {
         controls={id}
         onToggle={() => setOpen((v) => !v)}
       />
-      {open && (
-        <div id={id} className="flex flex-col gap-2 px-3 pb-3">
+      <CollapsePanel open={open} id={id}>
+        <div className="flex flex-col gap-2 px-3 pb-3">
           <Section>
             <Line label="月总流水(元)" value={formatYuan(flow)} sub={`${formatInteger(diamonds)} 钻`} />
             <Line label="开发者分成(元)" value={formatYuan(sum((x) => x.m.share_fen))} />
@@ -302,7 +303,7 @@ export function TotalCard({ estimate }: { estimate: Estimate }) {
             {estimate.company_fen !== null && <Line label="公账" value={formatYuan(estimate.company_fen)} />}
           </Section>
         </div>
-      )}
+      </CollapsePanel>
     </section>
   )
 }

@@ -4,12 +4,14 @@ import { CheckIcon, ChevronDownIcon, Plus, XIcon } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import type * as React from 'react'
 
+import { DatePicker } from '@/components/app/date-picker'
 import { StatusTag } from '@/components/app/status-tag'
 import { Button } from '@/components/ui/button'
-import { Input, UnitInput } from '@/components/ui/input'
+import { UnitInput } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { dayOf } from '@/lib/bjtime'
+import { dayShortcuts } from '@/lib/calendar'
 import { FormField } from '@/pages/account/form-field'
 import type { Day } from '@/types/common'
 import type { IdTitle, SubmissionDetail, SubmissionForm, SubmissionTag } from '@/types/submissions'
@@ -161,7 +163,7 @@ function LabelPicker({ detail, value, onChange, labelledBy, invalid }: { detail:
                 disabled={!on && state.full}
                 onClick={() => onChange(on ? value.filter((x) => x !== it.id) : [...value, it.id])}
                 className={cn(
-                  'h-[26px] rounded-md border px-2 text-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
+                  'h-[26px] rounded-md border px-2 text-sm transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:opacity-40',
                   on ? 'border-brandhov bg-brand font-medium text-brandink' : 'border-line2 bg-surf text-ink hover:bg-hover',
                 )}
               >
@@ -330,30 +332,35 @@ function DiscountRow({
   const badEnd = has('已经结束') || has('时间重叠') || (has('没填日期') && to === '')
   const badRate = notes.some((m) => m.startsWith('最低') || m.startsWith('最高') || m.startsWith('折后最低') || m === '没填折扣')
   const after = seg.discount === null ? null : discountedPrice(price, seg.discount)
+  // 原生日期框的 min、max 换成日历里点不了的日子：开始不早于今天（网易上已有、没改的那段除外）、不晚于结束；结束不早于今天和开始
+  const beginLimits = { ...(fixedStart ? {} : { min: today }), ...(to ? { max: to } : {}) }
+  const endLimits = { min: from && from > today ? from : today }
   return (
     <li className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <Input
-          type="date"
-          aria-label={`第 ${n} 段开始日期`}
+        <DatePicker
+          aria={{ 'aria-invalid': badBegin || undefined }}
           value={from}
-          min={fixedStart ? undefined : today}
-          max={to || undefined}
-          aria-invalid={badBegin || undefined}
-          onChange={(e) => onChange(discountSpan(e.target.value, to, seg.discount))}
-          className="h-8 w-[8.75rem] px-2 tabular-nums"
+          today={today}
+          limits={beginLimits}
+          shortcuts={dayShortcuts(today, ['today'], beginLimits)}
+          label={`第 ${n} 段开始日期`}
+          placeholder="开始"
+          className="h-8 w-[8.75rem] justify-start px-2"
+          onChange={(day) => onChange(discountSpan(day, to, seg.discount))}
         />
         <span aria-hidden className="text-ink3">
           ～
         </span>
-        <Input
-          type="date"
-          aria-label={`第 ${n} 段结束日期`}
+        <DatePicker
+          aria={{ 'aria-invalid': badEnd || undefined }}
           value={to}
-          min={from && from > today ? from : today}
-          aria-invalid={badEnd || undefined}
-          onChange={(e) => onChange(discountSpan(from, e.target.value, seg.discount))}
-          className="h-8 w-[8.75rem] px-2 tabular-nums"
+          today={today}
+          limits={endLimits}
+          label={`第 ${n} 段结束日期`}
+          placeholder="结束"
+          className="h-8 w-[8.75rem] justify-start px-2"
+          onChange={(day) => onChange(discountSpan(from, day, seg.discount))}
         />
         <UnitInput
           unit="%"

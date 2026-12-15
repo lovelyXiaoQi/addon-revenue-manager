@@ -3,6 +3,8 @@ import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type * as React from 'react'
 
+import { tableRowProps, type RowLook } from './table-row'
+
 /*
  * 数据表：13px、细分隔线（只有横线，不加斑马纹）、数字列右对齐等宽数字。
  * 表格放在面板里，窄屏时在面板内部横向滚动，不撑破页面。
@@ -97,27 +99,8 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
  * detail：这一行有两行事实（名称加不可省略的 ID 之类），compact 时行高 48。
  * selected：选中（批量操作、当前打开的对象）。
  */
-function TableRow({
-  className,
-  detail = false,
-  selected,
-  ...props
-}: React.ComponentProps<'tr'> & { detail?: boolean; selected?: boolean }) {
-  return (
-    <tr
-      data-slot="table-row"
-      data-detail={detail || undefined}
-      data-selected={selected || undefined}
-      aria-selected={selected}
-      className={cn(
-        'group/row transition-colors duration-100 [tbody>&]:hover:bg-hover data-selected:bg-sel',
-        'group-data-[density=compact]/table:h-[var(--table-row-compact)] pointer-coarse:group-data-[density=compact]/table:h-[var(--table-row-touch)]',
-        'data-detail:group-data-[density=compact]/table:h-[var(--table-row-detail)]',
-        className,
-      )}
-      {...props}
-    />
-  )
+function TableRow({ className, detail, selected, ...props }: React.ComponentProps<'tr'> & RowLook) {
+  return <tr {...tableRowProps({ className, detail, selected })} {...props} />
 }
 
 const cellBase = cn(

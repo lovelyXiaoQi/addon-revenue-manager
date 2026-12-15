@@ -2,6 +2,7 @@ package qqcmd
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,7 +50,7 @@ func (s *Service) run(ctx context.Context, v *iam.Viewer, cmd Command, at time.T
 	switch cmd.Kind {
 	case KindHelp:
 		return reply(s.helpText(ctx, v)+s.channelNote(ctx), OutcomeOK), nil
-	case KindToday, KindPeriod, KindFlow, KindItem, KindRank:
+	case KindToday, KindPeriod, KindFlow, KindAccount, KindItem, KindRank:
 		if v.Scope(incomeFamily) == perm.ScopeNone {
 			return reply(TextForbidden, OutcomeForbidden), nil
 		}
@@ -82,7 +83,7 @@ func (s *Service) run(ctx context.Context, v *iam.Viewer, cmd Command, at time.T
 func (s *Service) available(v *iam.Viewer) []string {
 	var out []string
 	if v.Scope(incomeFamily) != perm.ScopeNone {
-		out = append(out, "今日流水", "本期流水", "流水", "组件流水", "排行")
+		out = append(out, "今日流水", "本期流水", "流水", "账号流水", "组件流水", "排行")
 	}
 	if v.Has(worksNode) {
 		out = append(out, "作品状态")
@@ -102,7 +103,10 @@ func (s *Service) seesPending(v *iam.Viewer) bool {
 }
 
 // usage 是帮助里每条指令带参数的写法。
-var usage = map[string]string{"流水": "流水 时间", "组件流水": "组件流水 组件 时间", "排行": "排行 时间 前N", "作品状态": "作品状态 组件或状态"}
+var usage = map[string]string{
+	"流水": "流水 时间", "账号流水": "账号流水 账号名 时间", "组件流水": "组件流水 组件 时间",
+	"排行": "排行 时间 前N", "作品状态": "作品状态 组件或状态",
+}
 
 // helpText 是帮助的回复（两三行）：这个人现在能用的指令（带参数的写法）；能查流水的再写时间的写法；识别器在用时再写一句
 // 直接问的例子。
@@ -213,11 +217,11 @@ func flowSpan(cmd Command) Span {
 	return cmd.Span
 }
 
-// flowHead 是流水回复的开头：组件流水是"组件名｜起止"；今天是"今日流水 MM-DD"，本期、上期是"本期 起止"、"上期 起止"，
+// flowHead 是流水回复的开头：指定账号或组件时是"名称｜起止"；今天是"今日流水 MM-DD"，本期、上期是"本期 起止"、"上期 起止"，
 // 别的是"流水 起止"。今日流水、本期流水的回复和流水 今天、流水 本期一样。
 func flowHead(cmd Command, sp Span, w dayRange, today bjtime.Day, name string) string {
 	switch {
-	case cmd.Kind == KindItem:
+	case cmd.Kind == KindItem || cmd.Kind == KindAccount:
 		return name + sep + rangeText(w, today)
 	case sp == SpanToday:
 		return "今日流水 " + rangeText(w, today)
@@ -227,7 +231,7 @@ func flowHead(cmd Command, sp Span, w dayRange, today bjtime.Day, name string) s
 	return "流水 " + rangeText(w, today)
 }
 
-// flowReply 回答今日流水、本期流水、流水、组件流水：起止永远写出来；按天的每天一行（最多 MaxDailyDays 天）。组件重名时先把
+// flowReply 回答今日流水、本期流水、流水、账号流水、组件流水：起止永远写出来；按天的每天一行（最多 MaxDailyDays 天）。组件重名时先把
 // 时间、按天校验完再回短选项（不让人先选了组件才知道时间写得不对）。
 func (s *Service) flowReply(ctx context.Context, v *iam.Viewer, cmd Command, today bjtime.Day) (ran, error) {
 	comps, err := s.flowComponents(ctx, v, today)
@@ -258,86 +262,102 @@ func (s *Service) flowReply(ctx context.Context, v *iam.Viewer, cmd Command, tod
 	if len(matched) > 1 {
 		return ambiguous(matched, "组件流水"), nil
 	}
+	groups, err := s.flowAccounts(ctx, comps, cmd.Kind == KindAccount)
+	if err != nil {
+		return ran{}, err
+	}
+	if cmd.Kind == KindAccount {
+		a, ok := matchAccount(groups, cmd.Account)
+		if !ok {
+			return reply(TextNoAccount, OutcomeNoVisible), nil
+		}
+		comps = slices.DeleteFunc(comps, func(c catalog.Component) bool { return c.AccountID != a.id })
+		name, groups = a.name, nil
+	}
 	head := flowHead(cmd, sp, w, today, name)
 	if len(comps) == 0 {
 		out.reply, out.outcome = head+sep+TextNoVisible, OutcomeNoVisible
 		return out, nil
 	}
-	ids, vanished := listingsOf(comps)
-	totals, err := s.sumAll(ctx, ids, w.from, w.to)
+	data, err := s.loadListingFlows(ctx, comps, w, today)
 	if err != nil {
 		return ran{}, err
 	}
-	cov, err := s.coverageOf(ctx, ids, vanished, w.from, w.to, today)
+	totals, err := data.sum(data.ids)
 	if err != nil {
 		return ran{}, err
 	}
-	text := flowText(head, totals, cov, today)
+	cov := data.coverageOf(data.ids)
+	var daily string
 	if cmd.Daily {
-		lines, err := s.dailyLines(ctx, ids, w, cov, today)
+		daily, err = s.dailyLines(ctx, data.ids, w, cov, today)
 		if err != nil {
 			return ran{}, err
 		}
-		text += lines
 	}
-	out.reply, out.outcome = text, OutcomeOK
+	lines := make([]string, 0, len(groups))
+	for _, a := range groups {
+		t, err := data.sum(a.ids)
+		if err != nil {
+			return ran{}, err
+		}
+		lines = append(lines, flowText(a.name, t, data.coverageOf(a.ids), today))
+	}
+	out.reply = flowReplyText(head, totals, cov, today, lines, daily)
+	out.outcome = OutcomeOK
 	return out, nil
 }
 
-// listingsOf 是组件的各平台（listing 编号），以及其中已经从网易作品列表消失的那些消失的北京日期。
-func listingsOf(comps []catalog.Component) ([]int64, map[int64]bjtime.Day) {
-	var ids []int64
-	vanished := map[int64]bjtime.Day{}
+// 合计和各账号小计共用可见平台的两份查询结果，避免逐个账号重查时恰逢后台拉到新订单。
+type listingFlows struct {
+	ids      []int64
+	vanished map[int64]bjtime.Day
+	sums     map[int64]flow.Totals
+	fetched  map[int64]flow.RangeFetch
+}
+
+func (s *Service) loadListingFlows(ctx context.Context, comps []catalog.Component, w dayRange, today bjtime.Day) (*listingFlows, error) {
+	data := &listingFlows{vanished: map[int64]bjtime.Day{}}
 	for _, c := range comps {
 		for _, l := range c.Platforms {
-			ids = append(ids, l.ID)
+			data.ids = append(data.ids, l.ID)
 			if l.MissingSince != nil {
-				vanished[l.ID] = dayOf(time.Unix(*l.MissingSince, 0))
+				data.vanished[l.ID] = dayOf(time.Unix(*l.MissingSince, 0))
 			}
 		}
 	}
-	return ids, vanished
-}
-
-// sumByListing 求 ids 各平台在 [from, to] 的流水合计（flow.SumListings，同 HTTP 层的口径）；SQL 求和越界按账本的越界报。
-func (s *Service) sumByListing(ctx context.Context, ids []int64, from, to bjtime.Day) (map[int64]flow.Totals, error) {
-	sums, err := s.deps.Flow.SumListings(ctx, ids, from, to)
-	if err != nil && ledger.IsSQLOverflow(err) {
-		return nil, ledger.ErrOverflow()
-	}
-	return sums, err
-}
-
-// sumAll 是 ids 各平台在 [from, to] 的流水加在一起。
-func (s *Service) sumAll(ctx context.Context, ids []int64, from, to bjtime.Day) (flow.Totals, error) {
-	var total flow.Totals
-	sums, err := s.sumByListing(ctx, ids, from, to)
+	var err error
+	data.sums, err = s.deps.Flow.SumListings(ctx, data.ids, w.from, w.to)
 	if err != nil {
-		return total, err
+		if ledger.IsSQLOverflow(err) {
+			return nil, ledger.ErrOverflow()
+		}
+		return nil, err
 	}
+	data.fetched, err = s.deps.Flow.FetchedRange(ctx, data.ids, w.from, w.to, today)
+	return data, err
+}
+
+func (data *listingFlows) sum(ids []int64) (flow.Totals, error) {
+	var total flow.Totals
 	for _, id := range ids {
 		var ok bool
-		if total, ok = ledger.AddTotalsChecked(total, sums[id]); !ok {
+		if total, ok = ledger.AddTotalsChecked(total, data.sums[id]); !ok {
 			return total, ledger.ErrOverflow()
 		}
 	}
 	return total, nil
 }
 
-// coverageOf 是 ids 各平台在 [from, to] 拉到了多少（flow.FetchedRange）。已经从网易作品列表消失的平台，消失那天及以后没拉到
-// 的不算缺（不再拉它；同结算期只提醒的那一类）。
-func (s *Service) coverageOf(ctx context.Context, ids []int64, vanished map[int64]bjtime.Day, from, to, today bjtime.Day) (coverage, error) {
+// coverageOf 按选中的平台单独取最早的拉取时刻、按天去重争议。已消失的平台从消失那天起不再算缺。
+func (data *listingFlows) coverageOf(ids []int64) coverage {
 	cov := coverage{missingDays: map[bjtime.Day]int{}, listings: len(ids)}
-	fetched, err := s.deps.Flow.FetchedRange(ctx, ids, from, to, today)
-	if err != nil {
-		return cov, err
-	}
 	disputed := map[bjtime.Day]bool{}
 	for _, id := range ids {
-		f := fetched[id]
+		f := data.fetched[id]
 		cov.rows += f.Rows
 		for _, d := range f.Missing {
-			if gone, ok := vanished[id]; !ok || d < gone {
+			if gone, ok := data.vanished[id]; !ok || d < gone {
 				cov.missing++
 				cov.missingDays[d]++
 			}
@@ -350,7 +370,66 @@ func (s *Service) coverageOf(ctx context.Context, ids []int64, vanished map[int6
 		}
 	}
 	cov.disputed = len(disputed)
-	return cov, nil
+	return cov
+}
+
+type flowAccount struct {
+	id   int64
+	name string
+	ids  []int64
+}
+
+// flowAccounts 只用网易账号目录取显示名和顺序。哪些账号和平台能列，完全由 flowComponents 决定。
+func (s *Service) flowAccounts(ctx context.Context, comps []catalog.Component, includeSingle bool) ([]flowAccount, error) {
+	byAccount := map[int64][]int64{}
+	for _, c := range comps {
+		for _, l := range c.Platforms {
+			byAccount[c.AccountID] = append(byAccount[c.AccountID], l.ID)
+		}
+	}
+	if len(byAccount) == 0 || len(byAccount) == 1 && !includeSingle {
+		return nil, nil
+	}
+	list, err := s.deps.Netease.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]flowAccount, 0, len(byAccount))
+	counts := make(map[string]int, len(byAccount))
+	for _, a := range list {
+		if ids := byAccount[a.ID]; len(ids) > 0 {
+			name := accountName(a.ID, a.Label)
+			groups = append(groups, flowAccount{a.ID, name, ids})
+			counts[name]++
+			delete(byAccount, a.ID)
+		}
+	}
+	// 库里名称唯一，但合并空白、去掉零宽字符后可能重名。
+	for i, a := range groups {
+		if counts[a.name] > 1 {
+			groups[i].name = accountName(a.id, "")
+		}
+	}
+	// 即使目录缺项也要列出那一份，保证各行加起来和合计一致。
+	for _, id := range slices.Sorted(maps.Keys(byAccount)) {
+		groups = append(groups, flowAccount{id, accountName(id, ""), byAccount[id]})
+	}
+	return groups, nil
+}
+
+// 编号必须带 #，避免和纯数字的账号名混淆。按群里实际显示的名字匹配，不能拿登录邮箱试探账号。
+func matchAccount(groups []flowAccount, q string) (flowAccount, bool) {
+	if accountNumberName.MatchString(q) {
+		q = foldSpanText(strings.TrimPrefix(q, "账号 "))
+	} else {
+		q = notify.QQAccountLabel(q)
+	}
+	for _, a := range groups {
+		if q == "#"+itoa(a.id) || q == a.name {
+			return a, true
+		}
+	}
+	return flowAccount{}, false
 }
 
 // dailyLines 是按天的那几行（每行前面换行）：每天的净钻石、订单、退款；那一天全部平台都没拉到的只说"未拉取"，有平台没拉到的
@@ -410,15 +489,11 @@ func (s *Service) rankReply(ctx context.Context, v *iam.Viewer, cmd Command, tod
 	if len(comps) == 0 {
 		return reply(head+sep+TextNoVisible, OutcomeNoVisible), nil
 	}
-	ids, vanished := listingsOf(comps)
-	sums, err := s.sumByListing(ctx, ids, w.from, w.to)
+	data, err := s.loadListingFlows(ctx, comps, w, today)
 	if err != nil {
 		return ran{}, err
 	}
-	cov, err := s.coverageOf(ctx, ids, vanished, w.from, w.to, today)
-	if err != nil {
-		return ran{}, err
-	}
+	cov := data.coverageOf(data.ids)
 	if cov.rows == 0 && cov.missing > 0 {
 		return reply(head+sep+textNotFetched, OutcomeOK), nil
 	}
@@ -431,7 +506,7 @@ func (s *Service) rankReply(ctx context.Context, v *iam.Viewer, cmd Command, tod
 		var t flow.Totals
 		for _, l := range c.Platforms {
 			var ok bool
-			if t, ok = ledger.AddTotalsChecked(t, sums[l.ID]); !ok {
+			if t, ok = ledger.AddTotalsChecked(t, data.sums[l.ID]); !ok {
 				return ran{}, ledger.ErrOverflow()
 			}
 		}

@@ -12,6 +12,7 @@ import {
   IconMembers,
   IconOverview,
   IconPayments,
+  IconPromotion,
   IconSettings,
   IconShield,
   IconSync,
@@ -32,8 +33,8 @@ export type NavItem = {
   access: AccessKey
   /** 当前地址以这些路径开头时算选中；默认就是 to。 */
   match?: readonly string[]
-  /** 右侧由侧栏按数据算出的提醒：网易账号登录失效、检查出错；待审批的提交。 */
-  badge?: 'accounts' | 'uploads'
+  /** 右侧由侧栏按数据算出的提醒：网易账号登录失效、检查出错；待审批的提交；推广位要回来处理的事。 */
+  badge?: 'accounts' | 'uploads' | 'promotions'
   /** 命令面板里另外能搜到它的词（旧叫法、页里的几块），空格隔开。 */
   keywords?: string
 }
@@ -65,6 +66,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: '发布',
     items: [
       { label: '上传', to: '/uploads', icon: IconUpload, access: 'uploads', badge: 'uploads' },
+      { label: '推广位', to: '/promotions', icon: IconPromotion, access: 'promotions', badge: 'promotions', keywords: '轮播图 申请记录 组件资格 宣传图 组件素材 排期预演' },
     ],
   },
   {

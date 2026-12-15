@@ -50,7 +50,7 @@ func TestBindFlow(t *testing.T) {
 	}
 	s := fx.sender()
 	res := fx.ask(s, "绑定 "+code)
-	if res.Reply != "已绑定 OWN。可用指令：今日流水／本期流水／流水／组件流水／排行；随时发「帮助」再看" || res.Outcome != OutcomeBound || res.UserID != fx.users["own"] || res.Command != KindBind {
+	if res.Reply != "已绑定 OWN。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行；随时发「帮助」再看" || res.Outcome != OutcomeBound || res.UserID != fx.users["own"] || res.Command != KindBind {
 		t.Fatalf("绑定：%+v", res)
 	}
 	if strings.Contains(res.Reply, code) {
@@ -103,7 +103,7 @@ func TestBindFailures(t *testing.T) {
 		t.Fatalf("被新码作废的：%q", got)
 	}
 	s := fx.sender()
-	if got := fx.reply(s, "绑定 "+fresh); got != "已绑定 OWN。可用指令：今日流水／本期流水／流水／组件流水／排行；随时发「帮助」再看" {
+	if got := fx.reply(s, "绑定 "+fresh); got != "已绑定 OWN。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行；随时发「帮助」再看" {
 		t.Fatalf("新码：%q", got)
 	}
 
@@ -113,7 +113,7 @@ func TestBindFailures(t *testing.T) {
 		t.Fatalf("同一个匿名编号绑第二个账号：%+v", res)
 	}
 	fx.clock.Advance(13 * time.Second)
-	if got := fx.reply(fx.sender(), "绑定 "+allCode); got != "已绑定 ALL。可用指令：今日流水／本期流水／流水／组件流水／排行／作品状态／待处理事项／拉取状态；随时发「帮助」再看" {
+	if got := fx.reply(fx.sender(), "绑定 "+allCode); got != "已绑定 ALL。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行／作品状态／待处理事项／拉取状态；随时发「帮助」再看" {
 		t.Fatalf("码没被作废：%q", got)
 	}
 	var owner int64
@@ -128,13 +128,13 @@ func TestBindFailures(t *testing.T) {
 	}
 	other := fx.sender()
 	other.GroupID = "g2"
-	if got := fx.reply(other, "绑定 "+again); got != "已绑定 OWN。可用指令：今日流水／本期流水／流水／组件流水／排行；随时发「帮助」再看" {
+	if got := fx.reply(other, "绑定 "+again); got != "已绑定 OWN。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行；随时发「帮助」再看" {
 		t.Fatalf("另一个群：%q", got)
 	}
 
 	// s 再用 own 的码：本来就绑着，回已绑定，码用掉。
 	same := fx.newCode("own")
-	if res := fx.ask(s, "绑定 "+same); res.Reply != "已绑定 OWN。可用指令：今日流水／本期流水／流水／组件流水／排行；随时发「帮助」再看" || res.Outcome != OutcomeAlreadyBound {
+	if res := fx.ask(s, "绑定 "+same); res.Reply != "已绑定 OWN。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行；随时发「帮助」再看" || res.Outcome != OutcomeAlreadyBound {
 		t.Fatalf("同一个账号再绑：%+v", res)
 	}
 	fx.clock.Advance(13 * time.Second)
@@ -177,7 +177,7 @@ func TestBindAttemptLimits(t *testing.T) {
 	}
 	w.At = at(10, 10).Add(time.Second)
 	fx.clock.Advance(4 * time.Minute) // 码还没过期
-	if got := fx.ask(w, "绑定 "+code); got.Reply != "已绑定 OWN。可用指令：今日流水／本期流水／流水／组件流水／排行；随时发「帮助」再看" {
+	if got := fx.ask(w, "绑定 "+code); got.Reply != "已绑定 OWN。可用指令：今日流水／本期流水／流水／账号流水／组件流水／排行；随时发「帮助」再看" {
 		t.Fatalf("窗口过去之后：%+v", got)
 	}
 

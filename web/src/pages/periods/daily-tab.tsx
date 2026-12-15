@@ -275,7 +275,7 @@ export function DailyTab({ detail }: { detail: PeriodDetail }) {
       </fieldset>
       <div
         aria-busy={switching || undefined}
-        className={cn('flex flex-col gap-5 transition-opacity duration-150', switching && 'opacity-60')}
+        className={cn('flex flex-col gap-5 transition-opacity duration-(--dur-fast)', switching && 'opacity-60')}
       >
         <BlockBoundary what="每日数据" panel header={<PanelHeader title={title} />}>
           <Suspense fallback={<DailySkeleton />}>

@@ -61,7 +61,7 @@ func TestWorksPrice(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"工具版本：neprobe 0.8.8",
+		"工具版本：neprobe " + toolVersion,
 		// 列表行
 		`列表行：status "online"（字符串）；item_real_status 1（数字）；pri_type 2（数字）；sync_pc_flag false（真假）；appoint_online_time 空串（字符串）`,
 		`sync_pc_flag true（真假）；appoint_online_time 没有这个键`,

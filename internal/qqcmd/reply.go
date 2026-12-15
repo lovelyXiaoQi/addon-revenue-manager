@@ -1,6 +1,7 @@
 package qqcmd
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,8 @@ const (
 	TextNoCommands   = "可用指令｜无：账号还没有可查的权限，请管理员在平台上分配"
 	TextUnusable     = "平台账号暂不可用（已停用、要改初始密码或要设置双因素身份认证）。先登录平台网页处理，停用的找管理员"
 	TextForbidden    = "无权限，发「帮助」看能用的指令"
-	TextNoVisible    = "无可见流水"                            // 能看的组件一个都没有（今日流水、本期流水接在开头后面）
+	TextNoVisible    = "无可见流水" // 能看的组件一个都没有（今日流水、本期流水接在开头后面）
+	TextNoAccount    = "无可见流水，请用平台里的网易账号名，或发「账号流水 #编号」"
 	TextNoItem       = "无可见流水：组件名要和平台上的一致，也可以发「组件流水 #编号」" // 不可见的组件、不存在的组件：同一句
 	TextNoPeriod     = "本期未建立"
 	TextRateLimited  = "请求过多，1 分钟后再发"
@@ -113,7 +115,7 @@ func clip(s string, n int) string {
 	return string([]rune(s)[:n-1]) + "…"
 }
 
-// maxNameRunes 是回复里组件名、显示名最多几个字符。
+// maxNameRunes 是回复里组件名、网易账号名、显示名最多几个字符。
 const maxNameRunes = 32
 
 // external 是回复里来自外部（网易的作品名）或别人填写（显示名）的文字：去控制字符、截短、邮箱和带货币记号的金额打码
@@ -121,6 +123,17 @@ const maxNameRunes = 32
 func external(s string) string {
 	s = notify.ScrubExternal(clip(plain(s), maxNameRunes))
 	return strings.NewReplacer("<", "＜", ">", "＞", "@", "＠").Replace(s)
+}
+
+// 保留 #编号 和「账号 #编号」给平台编号，防止一个账号的名字被当作另一个账号的编号。
+var accountNumberName = regexp.MustCompile(`^(?:账号 )?[#＃][0-9０-９]+$`)
+
+func accountName(id int64, label string) string {
+	name := notify.QQAccountLabel(label)
+	if name == "" || accountNumberName.MatchString(name) || strings.Contains(name, sep) {
+		return "账号 #" + itoa(id)
+	}
+	return clip(name, maxNameRunes)
 }
 
 // clockText 是一个时刻：今天的只写时分，别的天带上月-日。
@@ -160,6 +173,32 @@ func flowText(head string, t flow.Totals, c coverage, today bjtime.Day) string {
 		parts = append(parts, "争议 "+strconv.Itoa(c.disputed)+" 天")
 	}
 	return strings.Join(parts, sep)
+}
+
+// 给合计、逐日明细留足位置。账号多时按整行省略，避免渠道层截在数字中间。
+func flowReplyText(head string, t flow.Totals, cov coverage, today bjtime.Day, accounts []string, daily string) string {
+	if len(accounts) == 0 {
+		return flowText(head, t, cov, today) + daily
+	}
+	total := flowText(head+sep+strconv.Itoa(len(accounts))+" 个账号合计", t, cov, today)
+	if daily != "" {
+		daily = nl + "每日合计" + daily
+	}
+	const budget = 1400 // 小于 qqchan.pack 留给指令的 1484 字
+	left := budget - utf8.RuneCountInString(total) - utf8.RuneCountInString(daily)
+	var b strings.Builder
+	b.WriteString(total)
+	for i, line := range accounts {
+		n := 1 + utf8.RuneCountInString(line)
+		if n > left {
+			b.WriteString(nl + "另有 " + strconv.Itoa(len(accounts)-i) + " 个账号未列出，可发「账号流水 账号名 时间」")
+			break
+		}
+		b.WriteString(nl + line)
+		left -= n
+	}
+	b.WriteString(daily)
+	return b.String()
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

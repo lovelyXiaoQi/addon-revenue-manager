@@ -42,7 +42,7 @@ function NetDiamondsStat({ range, flow }: { range: OverviewRange; flow: Pick<Flo
   let note: string | undefined
   if (range.phase === 'open') note = `第 ${range.elapsedDays}/${range.totalDays} 天`
   else if (change !== null) note = `较上期 ${formatDeltaBps(change)}`
-  return <Stat label="净钻石" value={formatDiamonds(net)} note={note} />
+  return <Stat label="净钻石" value={formatDiamonds(net)} note={note} changed={net} />
 }
 
 /** 订单数（含退款的）和退款率（退款单数 ÷ 订单数）。 */
@@ -58,6 +58,7 @@ function OrdersStat({ flow }: { flow: Pick<FlowQuery, 'from' | 'to'> }) {
       label="订单"
       value={formatDiamonds(orders)}
       note={rate === null ? undefined : `退款率 ${formatBps(rate)}`}
+      changed={orders}
     />
   )
 }
@@ -71,7 +72,7 @@ function BankStat({ period, range }: { period: PeriodSummary; range: OverviewRan
   let note: React.ReactNode
   if (range.phase !== 'ended') note = <StatusTag status="inProgress" />
   else if (accounts > 0) note = `账号 ${entered}/${accounts}`
-  return <Stat label="已录入到账（元）" value={formatYuan(period.bank_total_fen ?? 0)} note={note} />
+  return <Stat label="已录入到账（元）" value={formatYuan(period.bank_total_fen ?? 0)} note={note} changed={period.bank_total_fen} />
 }
 
 /** 只看自己的账号：自己在这个结算期已计算的应得（结算期列表的 my_earned_fen）。 */
@@ -80,7 +81,7 @@ function MyShareStat({ period, range }: { period: PeriodSummary; range: Overview
   let note: React.ReactNode = '试算'
   if (range.phase !== 'ended') note = <StatusTag status="inProgress" />
   else if (period.status === 'settled') note = <StatusTag status="settled" />
-  return <Stat label="本期应得（元）" value={formatYuan(period.my_earned_fen)} note={note} />
+  return <Stat label="本期应得（元）" value={formatYuan(period.my_earned_fen)} note={note} changed={period.my_earned_fen} />
 }
 
 /** 能看全部成员：待付结余合计、几位临近打款日。 */
@@ -92,6 +93,7 @@ function TeamBalanceStat() {
     <Stat
       label="待付结余（元）"
       value={formatYuan(total)}
+      changed={total}
       note={due > 0 ? `${balances.length} 位成员 · ${due} 位临近打款日` : `${balances.length} 位成员`}
     />
   )
@@ -104,7 +106,7 @@ function MyBalanceStat() {
   let note = '不提醒打款'
   if (mine.next_deadline) note = `下次打款 ${formatMonthDay(mine.next_deadline)}`
   else if (mine.payout_cycle_days !== null) note = '未打过款'
-  return <Stat label="我的结余（元）" value={formatYuan(mine.balance_fen)} note={note} />
+  return <Stat label="我的结余（元）" value={formatYuan(mine.balance_fen)} note={note} changed={mine.balance_fen} />
 }
 
 /** 统计条的一格：各自加载，读不出来时这一格写「读取失败（代号）」和重试，别的格照常。 */

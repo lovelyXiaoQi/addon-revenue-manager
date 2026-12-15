@@ -77,7 +77,7 @@ export function UserMenu({ className }: { className?: string }) {
   return (
     <div className={cn('border-t border-line pt-2', className)}>
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover">
+        <DropdownMenuTrigger className="flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left transition-colors duration-(--dur-fast) hover:bg-hover data-popup-open:bg-hover">
           <Avatar name={user.display_name} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-base/tight font-medium text-ink">{user.display_name}</span>

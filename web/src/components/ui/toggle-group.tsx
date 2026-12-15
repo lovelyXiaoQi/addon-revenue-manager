@@ -61,7 +61,7 @@ function ToggleGroupItem<Value extends string>({ className, ...props }: TogglePr
       data-slot="toggle-group-item"
       className={cn(
         TOUCH_TARGET,
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-line2 bg-surf whitespace-nowrap text-ink transition-colors duration-150 outline-none select-none not-data-pressed:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc disabled:pointer-events-none disabled:opacity-50 data-pressed:border-brandhov data-pressed:bg-brand data-pressed:font-medium data-pressed:text-brandink data-pressed:hover:bg-brandhov [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-line2 bg-surf whitespace-nowrap text-ink transition-colors duration-(--dur-fast) outline-none select-none not-data-pressed:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc disabled:pointer-events-none disabled:opacity-50 data-pressed:border-brandhov data-pressed:bg-brand data-pressed:font-medium data-pressed:text-brandink data-pressed:hover:bg-brandhov [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         sizeClassName[size],
         className,
       )}

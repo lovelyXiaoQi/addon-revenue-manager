@@ -16,7 +16,7 @@ func parseLikeGroup(text string) qqcmd.Parsed { return qqcmd.Parse(text, bjtime.
 
 // panelNeedsArgs 是面板上只写了指令词、必须接参数的项：单独发出去是"缺参数"（BadArgs），说明里写接什么。别的项点了就是一句完整
 // 的指令，字典要完整认得（Recognized）。加这一类的项时在这里加一行。
-var panelNeedsArgs = map[string]bool{"组件流水": true, "绑定": true}
+var panelNeedsArgs = map[string]bool{"账号流水": true, "组件流水": true, "绑定": true}
 
 // panelWidth 是面板的字数，按最保守的算：非 ASCII 一律算 2。
 func panelWidth(s string) int {

@@ -249,7 +249,7 @@ export function FlowTab({ component }: { component: Component }) {
         <RangePicker value={range} onChange={setRange} />
         <div
           aria-busy={stale || undefined}
-          className={cn('flex flex-col gap-5 transition-opacity duration-150', stale && 'opacity-60')}
+          className={cn('flex flex-col gap-5 transition-opacity duration-(--dur-fast)', stale && 'opacity-60')}
         >
           <Suspense fallback={<FlowSkeleton chartHeight={CHART_HEIGHT} />}>
             <FlowContent

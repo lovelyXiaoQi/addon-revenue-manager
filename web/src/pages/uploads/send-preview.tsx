@@ -133,7 +133,7 @@ function BodyTable({ body, changed }: { body: Record<string, unknown> | null; ch
                   </span>
                 )}
                 {r.long ? (
-                  <details className="group">
+                  <details className="motion-details group">
                     <summary className="cursor-pointer font-mono text-xs break-all text-ink2 select-none">{`${r.text.slice(0, 96)}…`}</summary>
                     <pre className="mt-1 font-mono text-xs break-all whitespace-pre-wrap text-ink">{r.text}</pre>
                   </details>
@@ -293,7 +293,7 @@ export function SendPreviewDialog({ detail, open, onClose }: { detail: Submissio
             <StateLine
               kind="error"
               action={
-                <Button size="sm" onClick={() => void preview.refetch()}>
+                <Button size="sm" onClick={() => void preview.refetch()} loading={preview.isFetching}>
                   重试
                 </Button>
               }

@@ -31,9 +31,9 @@ export function orderFiles<T extends Pick<ClientFile, 'os' | 'arch'>>(files: rea
 
 const ARCH_LABEL: Record<ClientArch, string> = { amd64: 'x64', arm64: 'ARM64' }
 
-/** 系统的叫法：Windows x64、macOS Apple 芯片、macOS Intel、Linux x64。 */
+/** 系统的叫法：Windows x64、macOS M 系列芯片、macOS Intel、Linux x64。 */
 export function systemLabel(file: Pick<ClientFile, 'os' | 'arch'>): string {
-  if (file.os === 'darwin') return file.arch === 'arm64' ? 'macOS Apple 芯片' : 'macOS Intel'
+  if (file.os === 'darwin') return file.arch === 'arm64' ? 'macOS M 系列芯片' : 'macOS Intel'
   return `${file.os === 'windows' ? 'Windows' : 'Linux'} ${ARCH_LABEL[file.arch]}`
 }
 

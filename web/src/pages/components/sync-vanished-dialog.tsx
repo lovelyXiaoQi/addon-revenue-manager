@@ -1,13 +1,15 @@
 import { useId, useState } from 'react'
 import type * as React from 'react'
 
+import { liveNowSeconds } from '@/api/clock'
+import { DateRangePicker } from '@/components/app/date-picker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { dayOf } from '@/lib/bjtime'
 
 import type { VanishedSync, VanishedTarget } from './use-vanished-sync'
-import { vanishedRangeProblem } from './vanished-model'
+import { MAX_VANISHED_DAYS, vanishedRangeProblem, vanishedShortcuts } from './vanished-model'
 
 /*
  * 补拉已经从网易作品列表消失的平台（POST /api/components/{id}/sync-vanished，要 sync.manage）。定时拉取不再拉消失了的作品，
@@ -21,7 +23,8 @@ function VanishedForm({ target, sync, onClose }: { target: VanishedTarget; sync:
   const [from, setFrom] = useState(target.from)
   const [to, setTo] = useState(target.to)
   const [problem, setProblem] = useState<{ message: string; code: string | null } | null>(null)
-  const ids = { from: useId(), to: useId(), error: useId() }
+  const ids = { range: useId(), error: useId() }
+  const today = dayOf(liveNowSeconds())
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -41,15 +44,26 @@ function VanishedForm({ target, sync, onClose }: { target: VanishedTarget; sync:
         <DialogTitle>{`补拉「${target.name}」${target.platform === 'pe' ? '手机版' : '电脑版'}`}</DialogTitle>
       </DialogHeader>
       <DialogBody className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={ids.from}>从</Label>
-            <Input id={ids.from} type="date" value={from} max={to || undefined} readOnly={sync.pending} onChange={(e) => setFrom(e.target.value)} className="w-40 tabular-nums" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={ids.to}>到</Label>
-            <Input id={ids.to} type="date" value={to} min={from || undefined} readOnly={sync.pending} onChange={(e) => setTo(e.target.value)} className="w-40 tabular-nums" />
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={ids.range}>日期段</Label>
+          {/* 原来两个日期框的先后、最多几天，换成日历里点不了的日子；不晚于今天 */}
+          <DateRangePicker
+            aria={{ id: ids.range, 'aria-invalid': problem !== null || undefined, 'aria-describedby': problem ? ids.error : undefined }}
+            from={from}
+            to={to}
+            today={today}
+            limits={{ max: today, maxDays: MAX_VANISHED_DAYS }}
+            shortcuts={vanishedShortcuts(target.to)}
+            label="日期段"
+            disabled={sync.pending}
+            className="w-fit justify-start"
+            onChange={(range) => {
+              if (!range) return
+              setFrom(range.from)
+              setTo(range.to)
+              setProblem(null)
+            }}
+          />
         </div>
         {problem && (
           <p id={ids.error} role="alert" className="text-sm text-bad">

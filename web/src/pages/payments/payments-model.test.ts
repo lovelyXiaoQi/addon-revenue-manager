@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
+import { sortRows } from '../../components/app/sort.ts'
 import {
   MAX_PAYMENT_FEN,
+  PAYMENT_DEFAULT_SORT,
+  paymentSortValue,
+  serverOrdered,
+  slicePage,
   balanceState,
   checkDraft as checkDraftOn,
   clampPage,
@@ -206,4 +211,43 @@ test('打款合计的写法：税后都没填时不写税后合计', () => {
     '税前 ¥ 5,963.00 · 税后 ¥ 660.00（46 笔未填税后）',
   )
   assert.equal(paymentTotalsText({ count: 2, amount_fen: -5_000, post_tax_fen: -4_600, post_tax_missing: 0 }), '税前 -¥ 50.00 · 税后 -¥ 46.00')
+})
+
+function pay(id: number, member_name: string, amount_fen: number, payment_date: string, post_tax_fen: number | null = null) {
+  return { id, member_id: id, member_name, amount_fen, post_tax_fen, payment_date, notes: '', created_at: 1_700_000_000 + id }
+}
+
+describe('打款记录的排序', () => {
+  test('按打款日期倒序时照常按页向接口要；别的列、别的方向要先取回全部', () => {
+    assert.equal(serverOrdered(null), true)
+    assert.equal(serverOrdered(PAYMENT_DEFAULT_SORT), true)
+    assert.equal(serverOrdered({ key: 'date', dir: 'asc' }), false)
+    assert.equal(serverOrdered({ key: 'amount', dir: 'desc' }), false)
+    assert.equal(serverOrdered({ key: 'member', dir: 'asc' }), false)
+  })
+
+  test('排的是全部记录，再分页：第 2 页接着第 1 页往下', () => {
+    const rows = Array.from({ length: 45 }, (_, i) => pay(i + 1, '成员' + (i % 3), (i % 7) * 100 + i, '2026-11-' + String((i % 28) + 1).padStart(2, '0')))
+    const sorted = sortRows(rows, { key: 'amount', dir: 'desc' }, paymentSortValue, (p) => p.id)
+    const first = slicePage(sorted, 1)
+    const second = slicePage(sorted, 2)
+    const third = slicePage(sorted, 3)
+    assert.equal(first.length, 20)
+    assert.equal(second.length, 20)
+    assert.equal(third.length, 5)
+    assert.ok(Math.min(...first.map((p) => p.amount_fen)) >= Math.max(...second.map((p) => p.amount_fen)))
+    assert.deepEqual([...first, ...second, ...third].map((p) => p.id), sorted.map((p) => p.id))
+  })
+
+  test('没填税后的不论升降都排在最后；同一天的按记录编号定先后', () => {
+    const rows = [pay(1, '甲', 100, '2026-11-01', null), pay(2, '乙', 200, '2026-11-01', 150), pay(3, '丙', 300, '2026-11-02', 50)]
+    assert.deepEqual(sortRows(rows, { key: 'postTax', dir: 'desc' }, paymentSortValue, (p) => p.id).map((p) => p.id), [2, 3, 1])
+    assert.deepEqual(sortRows(rows, { key: 'postTax', dir: 'asc' }, paymentSortValue, (p) => p.id).map((p) => p.id), [3, 2, 1])
+    assert.deepEqual(sortRows(rows, { key: 'date', dir: 'asc' }, paymentSortValue, (p) => p.id).map((p) => p.id), [1, 2, 3])
+  })
+
+  test('冲正（负数）按大小排在最小', () => {
+    const rows = [pay(1, '甲', 500, '2026-11-01'), pay(2, '乙', -500, '2026-11-02'), pay(3, '丙', 100, '2026-11-03')]
+    assert.deepEqual(sortRows(rows, { key: 'amount', dir: 'asc' }, paymentSortValue, (p) => p.id).map((p) => p.id), [2, 3, 1])
+  })
 })

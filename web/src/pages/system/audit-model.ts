@@ -109,6 +109,20 @@ const ACTION_LABELS: Record<string, string> = {
   'flow.disputes_resolved': '裁决流水争议',
   'payments.created': '记一笔打款',
   'payments.deleted': '删除打款记录',
+  // 推广位
+  'promotions.material_saved': '保存推广素材',
+  'promotions.rule_saved': '修改推广位预演规则',
+  'promotions.application_started': '发起单件推广位申请',
+  'promotions.application_expedited': '立即申请待执行的推广位',
+  'promotions.application_retried': '重新申请未提交的推广位',
+  'promotions.application_progress': '更新推广位申请进度',
+  'promotions.application_confirmed': '确认继续申请推广位',
+  'promotions.application_cancelled': '取消继续申请推广位',
+  'promotions.application_resolved': '人工核实推广位未受理',
+  'promotions.application_matched': '人工核实推广位受理编号',
+  'promotions.schedule_enabled': '授权每周自动申请推广位',
+  'promotions.schedule_paused': '暂停自动申请推广位',
+  'promotions.slot_skipped': '跳过本时段的推广位申请',
   // 拉取
   'sync.settings_updated': '修改拉取计划',
   'sync.component_synced': '立即拉取一个组件',
@@ -215,6 +229,7 @@ export const ACTION_FILTERS: readonly ActionFilterOption[] = [
   { value: 'settings.netease', label: '网易账号：人做的（登录、导入 Cookie、停用、连接设置……）', group: '拉取与网易账号' },
   { value: 'netease.', label: '网易账号：系统发现的（登录失效、自动重新登录、保活失败）', group: '拉取与网易账号' },
   { value: 'uploads.', label: '上传（提交、审批、撤销、删除、发往网易、未了结的新建）', group: '其他' },
+  { value: 'promotions.', label: '推广位（素材、每周授权、申请与核对）', group: '其他' },
   { value: 'works.', label: '作品操作（提审、撤回提审、自测、挂到主包、上架、预约、改价、删除）', group: '其他' },
   { value: 'settings.notify', label: '通知（设置、渠道、测试消息、重发）', group: '其他' },
   { value: 'settings.brand', label: '团队信息（名称、图标）', group: '其他' },
@@ -479,7 +494,9 @@ export function targetText(item: Pick<AuditItem, 'action' | 'target' | 'detail' 
   if (action === 'auth.token_created' || action === 'auth.token_revoked') return `访问令牌 #${target}`
   if (action === 'auth.tokens_revoked_all') return `账号 ${target}`
   if (LOCK_ACTIONS.includes(action)) return `账号 ${target}`
-  if (domain === 'items' || action === 'sync.component_synced') {
+  if (action === 'promotions.rule_saved' || action.startsWith('promotions.schedule_') || action === 'promotions.slot_skipped') return `网易账号 #${target}`
+  if (action.startsWith('promotions.application_')) return `推广位申请 #${target}`
+  if (domain === 'items' || action === 'sync.component_synced' || action === 'promotions.material_saved') {
     const id = Number(target)
     const name = Number.isSafeInteger(id) ? lookups.components?.get(id) : undefined
     return name ? `组件「${name}」（#${target}）` : `组件 #${target}`
@@ -1035,6 +1052,30 @@ const FIELDS: Record<string, Formatter> = {
   digest_hour: { label: '每日汇总时刻', format: (v) => clock(v) },
   message: { label: '说明', format: compactJson },
   at: { label: '时间', format: (v) => (typeof v === 'number' ? formatDateTime(v) : compactJson(v)) },
+  // 推广位
+  version: { label: '版本', format: compactJson },
+  mode: { label: '参与方式', format: (v) => mapped({ priority: '优先', rotate: '轮换', off: '不参与' }, v) },
+  has_image: { label: '有宣传图', format: yesNo },
+  weeks: { label: '指定周文案', format: (v) => pieces(v, '份') },
+  weekly_cap: { label: '每周上限', format: (v) => pieces(v, '件') },
+  automatic: { label: '自动申请', format: yesNo },
+  grants: { label: '授权素材', format: (v) => Array.isArray(v) ? v.map((g) => isRecord(g) ? '#' + compactJson(g.component_id ?? null) + ' v' + compactJson(g.version ?? null) : compactJson(g)).join('、') : compactJson(v) },
+  accept_recent: { label: '允许已核对的近期提示', format: yesNo },
+  accept_repeat: { label: '允许固定的同周期提示', format: yesNo },
+  end_time: { label: '结束时间', format: compactJson },
+  through: { label: '授权截止日', format: compactJson },
+  run_at: { label: '计划提交时间', format: (v) => typeof v === 'number' ? formatDateTime(v) : compactJson(v) },
+  lead_weeks: { label: '提前', format: (v) => pieces(v, '周') },
+  weekday: { label: '模拟执行日', format: (v) => typeof v === 'number' && v >= 1 && v <= 7 && Number.isInteger(v) ? '周' + '一二三四五六日'[v - 1] : compactJson(v) },
+  run_time: { label: '北京时间', format: compactJson },
+  start_time: { label: '展示周起点', format: (v) => typeof v === 'number' ? formatDateTime(v) : compactJson(v) },
+  application_id: { label: '网易申请号', format: (v) => v === '' ? '—' : compactJson(v) },
+  retry_of: { label: '上次操作', format: compactJson },
+  attempt: { label: '提交次数', format: (v) => pieces(v, '次') },
+  state: { label: '进度', format: (v) => mapped({
+    checking: '核对条件', uploading: '上传宣传图', submitting: '提交申请', verifying: '回查记录', confirm: '等待二次确认',
+    unknown: '结果不明', done: '已受理', failed: '未受理', cancelled: '已取消继续申请',
+  }, v) },
   // 发往网易（uploads.send_*、uploads.sent）
   pause_before_commit: { label: '传完文件后停下确认', format: yesNo },
   files: { label: '要传的文件', format: (v) => pieces(v, '个') },
@@ -1080,6 +1121,9 @@ const FIELDS: Record<string, Formatter> = {
 /** 把详情整理成一个个字段（说成人话），同时给出排好缩进的原文。 */
 /** 这些动作的详情先列哪几项（列表里的摘要只显示前两项）；对象里已经写了的账号、月份排在后面。 */
 const FIRST_FIELDS: Record<string, readonly string[]> = {
+  'promotions.material_saved': ['account_id', 'version', 'mode', 'has_image', 'weeks'],
+  'promotions.rule_saved': ['weekly_cap', 'lead_weeks', 'weekday', 'run_time', 'version'],
+  'promotions.schedule_enabled': ['weekly_cap', 'through', 'weekday', 'run_time', 'end_time', 'lead_weeks'],
   'income.statement_changed': ['fields', 'netease_id'],
   'uploads.cancelled': ['reason', 'note'],
   'uploads.submission_deleted': ['title', 'creator_name'],
@@ -1142,7 +1186,8 @@ export function describeDetail(item: Pick<AuditItem, 'action' | 'detail'>, looku
   const detail = parsed.value
   const brand = brandFields(item.action, detail)
   if (brand) return { fields: brand, pretty, raw: item.detail }
-  const first = item.action.startsWith('works.') && detail.kind === 'change_price' ? PRICE_FIRST : (FIRST_FIELDS[item.action] ?? [])
+  const first = item.action.startsWith('promotions.application_') ? ['state', 'item_id', 'start_time', 'account_id', 'application_id']
+    : item.action.startsWith('works.') && detail.kind === 'change_price' ? PRICE_FIRST : (FIRST_FIELDS[item.action] ?? [])
   const rank = (key: string) => (first.includes(key) ? first.indexOf(key) : first.length)
   const entries = Object.entries(detail)
     .filter(([key]) => !redundant(item.action, key, detail))
@@ -1193,6 +1238,47 @@ export function groupByDay(items: readonly AuditItem[], now: UnixSeconds): DayGr
     group.items.push(item)
   }
   return out
+}
+
+// ───────────────────────── 排序 ─────────────────────────
+/*
+ * 接口按时间倒序（记录编号倒序）一页页给。按这个先后看时照常一页页往下加载，按天分组；按别的先后看时先把符合条件的全部取回来
+ * 再排（api/queries/admin.ts 的 useAuditEverything，条数太多时不取），排的是全部记录，不是已经加载的那几页。
+ */
+
+export type AuditSortKey = 'time' | 'actor' | 'action'
+
+/** 时间第一次点倒序，操作人、动作第一次点升序。 */
+export const AUDIT_SORT_COLUMNS = { time: 'desc', actor: 'asc', action: 'asc' } as const
+
+/** 页面默认的先后（就是接口的先后）。 */
+export const AUDIT_DEFAULT_SORT = { key: 'time', dir: 'desc' } as const satisfies { key: AuditSortKey; dir: 'asc' | 'desc' }
+
+/** 是不是接口自己的先后（时间倒序）：是的话照常一页页往下加载。 */
+export function auditServerOrdered(sort: { key: AuditSortKey; dir: 'asc' | 'desc' } | null): boolean {
+  return sort === null || (sort.key === AUDIT_DEFAULT_SORT.key && sort.dir === AUDIT_DEFAULT_SORT.dir)
+}
+
+/** 按时间排的（不论升降）照常按天分组；按操作人、动作排的不分组，时间一栏写到日期。 */
+export function auditGroupsByDay(sort: { key: AuditSortKey } | null): boolean {
+  return sort === null || sort.key === 'time'
+}
+
+/**
+ * 一条记录在某一列上用来比较的值。操作人：平台账号写用户名，不是账号本人做的写那个标签（系统、命令行、未登录……），
+ * 和表格里看到的一致；动作：表格里的中文说法。
+ */
+export function auditSortValue(item: AuditItem, key: AuditSortKey, displayNames?: ReadonlyMap<number, string>): string | number {
+  switch (key) {
+    case 'time':
+      return item.created_at
+    case 'actor': {
+      const actor = actorOf(item, displayNames)
+      return actor.kind === 'user' ? actor.name : ACTOR_BADGE[actor.kind]
+    }
+    case 'action':
+      return actionLabel(item.action)
+  }
 }
 
 /** 经访问令牌做的：「经令牌 名称（arris_pat_xxxxxxxx…）」；不是经令牌的为 null。 */

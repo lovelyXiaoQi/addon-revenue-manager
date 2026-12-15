@@ -17,11 +17,14 @@ import {
   useSyncQqPanel,
 } from '@/api/queries/notify-qq'
 import { useAccess } from '@/app/access'
+import { BlockError } from '@/components/app/block-boundary'
 import { StateLine } from '@/components/app/empty-state'
 import { FormError } from '@/components/app/form-field'
 import { LockHint } from '@/components/app/hint'
 import { IconChevronDown } from '@/components/app/icons'
+import { MobileList } from '@/components/app/mobile-list'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
+import { RowMenu } from '@/components/app/row-menu'
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
 import { Button } from '@/components/ui/button'
@@ -30,6 +33,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow, TableRowHeader } from '@/components/ui/table'
 import { formatCountdown } from '@/lib/format'
 import { copyText } from '@/components/app/clipboard'
+import { CollapsePanel } from '@/components/ui/collapse'
 import { FIELD_INPUT_CLASS, FormField } from '@/pages/account/form-field'
 import { QQ_CODE_WARN_MS, qqCodeDeadline } from '@/pages/account/qq-model'
 import type { UnixSeconds } from '@/types/common'
@@ -530,11 +534,11 @@ function CommandPanelGroup({ bot, panel, now }: { bot: QqBot; panel: QqPanel; no
               onClick={() => setOpen((v) => !v)}
               className="inline-flex items-center gap-1 text-ink2 hover:text-ink"
             >
-              <IconChevronDown aria-hidden className={cn('size-3.5 text-ink3 transition-transform duration-150', !open && '-rotate-90')} />
+              <IconChevronDown aria-hidden className={cn('size-3.5 text-ink3 transition-transform duration-(--dur-fast)', !open && '-rotate-90')} />
               面板项 <span className="tabular-nums">{panel.items.length}</span>
             </button>
-            {open && (
-              <ol id={listId} aria-label="面板项" className="mt-1 flex flex-col">
+            <CollapsePanel open={open} id={listId}>
+              <ol aria-label="面板项" className="mt-1 flex flex-col">
                 {panel.items.map((item) => (
                   <li key={item.name} className="grid gap-x-3 border-t border-line py-1 first:border-t-0 sm:grid-cols-[6.5rem_minmax(0,1fr)]">
                     <span className="text-ink">{item.name}</span>
@@ -542,7 +546,7 @@ function CommandPanelGroup({ bot, panel, now }: { bot: QqBot; panel: QqPanel; no
                   </li>
                 ))}
               </ol>
-            )}
+            </CollapsePanel>
           </div>
         )
       }
@@ -644,64 +648,92 @@ function Reviews({ channelId, count, now }: { channelId: number; count: number; 
   if (query.isPending) body = <StateLine kind="loading">正在读取待核的记录…</StateLine>
   else if (query.isError && lines.length === 0) {
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        读取待核的记录失败{isApiError(query.error) ? `（${query.error.code}）` : ''}
-      </StateLine>
+      <BlockError what="待核的记录" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
     )
   } else if (lines.length === 0) body = <StateLine>没有待核的记录</StateLine>
   else {
     body = (
-      <Table density="compact">
-        <TableCaption>结果待核的送达记录</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead>通知</TableHead>
-            <TableHead>产生</TableHead>
-            <TableHead>发出</TableHead>
-            <TableHead>回复</TableHead>
-            <TableHead>腾讯的码</TableHead>
-            <TableHead>原因</TableHead>
-            <TableHead className="w-0">
-              <span className="sr-only">操作</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {lines.map(({ notification: n, delivery: d }) => (
-            <TableRow key={n.id}>
-              <TableRowHeader className="max-w-72 truncate font-normal" title={n.title}>
-                {n.title}
-              </TableRowHeader>
-              <TableCell className="text-ink2">
-                <Stamp at={n.created_at} now={now} />
-              </TableCell>
-              <TableCell className="text-ink2">{d.last_attempt_at ? <Stamp at={d.last_attempt_at} now={now} /> : <Dash />}</TableCell>
-              <TableCell className="text-ink2 tabular-nums">{d.qq_reply_id !== null ? `#${d.qq_reply_id}` : <Dash />}</TableCell>
-              <TableCell>{d.provider_code !== null ? <span className="font-mono text-xs">{d.provider_code}</span> : <Dash />}</TableCell>
-              <TableCell className="max-w-64 truncate text-ink2" title={d.last_error || undefined}>
-                {d.last_error || <Dash />}
-              </TableCell>
-              <TableCell className="text-right whitespace-nowrap">
-                <span className="inline-flex gap-1.5">
-                  <Button size="xs" disabled={resolve.isPending} onClick={() => act(n.id, true)} aria-label={`已送达：${n.title}`}>
-                    已送达
-                  </Button>
-                  <Button size="xs" disabled={resolve.isPending} onClick={() => act(n.id, false)} aria-label={`未送达：${n.title}`}>
-                    未送达
-                  </Button>
+      <>
+        <div className="max-sm:hidden">
+          <Table density="compact">
+            <TableCaption>结果待核的送达记录</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>通知</TableHead>
+                <TableHead>产生</TableHead>
+                <TableHead>发出</TableHead>
+                <TableHead>回复</TableHead>
+                <TableHead>腾讯的码</TableHead>
+                <TableHead>原因</TableHead>
+                <TableHead className="w-0">
+                  <span className="sr-only">操作</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {lines.map(({ notification: n, delivery: d }) => (
+                <TableRow key={n.id}>
+                  <TableRowHeader className="max-w-72 truncate font-normal" title={n.title}>
+                    {n.title}
+                  </TableRowHeader>
+                  <TableCell className="text-ink2">
+                    <Stamp at={n.created_at} now={now} />
+                  </TableCell>
+                  <TableCell className="text-ink2">{d.last_attempt_at ? <Stamp at={d.last_attempt_at} now={now} /> : <Dash />}</TableCell>
+                  <TableCell className="text-ink2 tabular-nums">{d.qq_reply_id !== null ? `#${d.qq_reply_id}` : <Dash />}</TableCell>
+                  <TableCell>{d.provider_code !== null ? <span className="font-mono text-xs">{d.provider_code}</span> : <Dash />}</TableCell>
+                  <TableCell className="max-w-64 truncate text-ink2" title={d.last_error || undefined}>
+                    {d.last_error || <Dash />}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    <span className="inline-flex gap-1.5">
+                      <Button size="xs" disabled={resolve.isPending} onClick={() => act(n.id, true)} aria-label={`已送达：${n.title}`}>
+                        已送达
+                      </Button>
+                      <Button size="xs" disabled={resolve.isPending} onClick={() => act(n.id, false)} aria-label={`未送达：${n.title}`}>
+                        未送达
+                      </Button>
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <MobileList
+          label="结果待核的送达记录"
+          items={lines.map(({ notification: n, delivery: d }) => ({
+            key: n.id,
+            title: <span className="font-normal">{n.title}</span>,
+            value: d.provider_code !== null ? <span className="font-mono text-xs">{d.provider_code}</span> : undefined,
+            meta: (
+              <>
+                <span>
+                  {'产生 '}
+                  <Stamp at={n.created_at} now={now} />
                 </span>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+                {d.last_attempt_at && (
+                  <span>
+                    {'发出 '}
+                    <Stamp at={d.last_attempt_at} now={now} />
+                  </span>
+                )}
+                {d.qq_reply_id !== null && <span className="tabular-nums">{`回复 #${d.qq_reply_id}`}</span>}
+                {d.last_error && <span className="text-bad">{d.last_error}</span>}
+              </>
+            ),
+            aside: (
+              <RowMenu
+                label={`「${n.title}」怎么记`}
+                items={[
+                  { label: '已送达', onSelect: () => act(n.id, true), disabled: resolve.isPending },
+                  { label: '未送达', onSelect: () => act(n.id, false), disabled: resolve.isPending },
+                ]}
+              />
+            ),
+          }))}
+        />
+      </>
     )
   }
 
@@ -827,16 +859,7 @@ export function QqPanel({ query, channels, onWaitingChange, onCreateChannel, onS
         {query.isPending ? (
           <StateLine kind="loading">正在读取 QQ 机器人…</StateLine>
         ) : (
-          <StateLine
-            kind="error"
-            action={
-              <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
-                重试
-              </Button>
-            }
-          >
-            读取 QQ 机器人失败{isApiError(query.error) ? `（${query.error.code}）` : ''}
-          </StateLine>
+          <BlockError what="QQ 机器人" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
         )}
       </>
     )

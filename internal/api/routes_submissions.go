@@ -27,7 +27,7 @@ import (
 // uploads.submit（并且是提交人）；批准、退回要 uploads.review（特权）；撤销两者之一。update 能选的上架项：他在流水里能看到的
 // 组件（同 /api/flow 的可见范围），有 uploads.view.all、uploads.review 的不限。
 //
-// 传一片（PUT /api/uploads/{upload_id}）的请求体上限单独放宽到 4 MiB 加 64 KiB（别的接口仍是 1 MiB，见 bodyLimit），也不按
+// 传一片（PUT /api/uploads/{upload_id}）的请求体上限单独放宽到 4 MiB 加 64 KiB（见 bodyLimit），也不按
 // 普通写请求限速（见 limitWrites），它自己的限制是并发：同一个用户同一时间一片、全站两片，多的 429 upload_busy（有别人在等时
 // 刚传完一片的人排到后面，连续占用的上限见 submissions.Gate）。来源检查、登录、CSRF 照旧。传一片、取文件两个接口不经过
 // Huma（要流式读请求体、要支持 Range），访问检查同 s.op，文档另外补进 OpenAPI（rawRoute）。

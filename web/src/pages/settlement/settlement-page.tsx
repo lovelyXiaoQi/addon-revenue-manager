@@ -282,7 +282,7 @@ export function SettlementPage() {
       <TopbarPeriod>
         <YearPicker year={year} today={today} onChange={pick} />
       </TopbarPeriod>
-      <div aria-busy={stale || undefined} className={cn('flex flex-col gap-(--page-gap) transition-opacity duration-150', stale && 'opacity-60')}>
+      <div aria-busy={stale || undefined} className={cn('flex flex-col gap-(--page-gap) transition-opacity duration-(--dur-fast)', stale && 'opacity-60')}>
         <Suspense fallback={<SettlementSkeleton />}>
           <SettlementContent year={shown} today={today} />
         </Suspense>

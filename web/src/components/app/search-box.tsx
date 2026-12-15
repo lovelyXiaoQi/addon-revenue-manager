@@ -40,7 +40,7 @@ export function SearchBox({ value, onChange, label, placeholder = '按名称或�
   }
   return (
     <div className={cn('flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-[0_1_18rem]', className)}>
-      <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-line2 bg-surf px-2.5 text-ink3 transition-colors duration-150 focus-within:border-acc focus-within:outline-1 focus-within:outline-acc hover:border-ink3 pointer-coarse:h-11">
+      <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-line2 bg-surf px-2.5 text-ink3 transition-colors duration-(--dur-fast) focus-within:border-acc focus-within:outline-1 focus-within:outline-acc hover:border-ink3 pointer-coarse:h-11">
         <IconSearch />
         <span className="sr-only">{label}</span>
         <input

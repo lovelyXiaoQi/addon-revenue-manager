@@ -11,10 +11,12 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 
 	"arris/internal/apperr"
 	"arris/internal/db"
 	"arris/internal/db/dbtest"
+	"arris/internal/jpegscan/jpegscantest"
 )
 
 // b150：名称的规矩——去掉首尾空白后 1–20 个字符（按 Unicode 字符计，表情符号算一个），不能有控制字符、格式字符（Cc、Cf），
@@ -213,5 +215,33 @@ func TestDefaultIconVersion(t *testing.T) {
 	}
 	if strings.HasPrefix(Version(DefaultIcon()), "default-") || len(Version(DefaultIcon())) != 12 {
 		t.Fatal("传过的图标的版本号应是 12 位十六进制")
+	}
+}
+
+// b180：扫描段过多的 JPEG 在解码之前就拒（标准库每个扫描都把整张图走一遍，1500 个扫描的 2048×2048 要解几十秒）：渐进式超过
+// 64 个扫描，基线的分量出现在不止一个扫描里。十个扫描的渐进式、标准结构的基线图标照常规范化。
+func TestNormalizeManyScanJPEG(t *testing.T) {
+	for name, data := range map[string][]byte{
+		"渐进式": jpegscantest.Progressive(2048, 2048, 1500),
+		"基线":  jpegscantest.Baseline(2048, 2048, 3, 2),
+	} {
+		start := time.Now()
+		_, err := Normalize(data)
+		if ae, ok := apperr.As(err); !ok || ae.Code != "bad_image" || ae.Message != "图标的 JPEG 扫描段过多，请另存为普通 JPEG 或 PNG" {
+			t.Fatalf("%s：%v", name, err)
+		}
+		if d := time.Since(start); d > time.Second {
+			t.Fatalf("%s：应当在解码之前就拒：%v", name, d)
+		}
+	}
+	for name, data := range map[string][]byte{
+		"渐进式":       jpegscantest.Progressive(64, 64, 9),
+		"基线，一个交错扫描": jpegscantest.Baseline(64, 64, 3, 1),
+		"基线，每个分量一个": jpegscantest.BaselineSeparate(64, 64, 3),
+	} {
+		n, err := Normalize(data)
+		if err != nil || n.Width != 64 || n.Height != 64 || !bytes.HasPrefix(n.PNG, pngMagic) {
+			t.Fatalf("%s：%+v %v", name, n, err)
+		}
 	}
 }

@@ -60,6 +60,8 @@ export type Todo =
   | { kind: 'qq_review'; count: number; channel_id: number }
   /** 发往网易、作品操作里停下来等人的几类（见 StopTodo）。 */
   | StopTodo
+  /** 推广位里停下来等人回来处理的几类（见 PromotionTodo）。 */
+  | PromotionTodo
 
 export type TodoKind = Todo['kind']
 
@@ -124,4 +126,43 @@ export type StopEntry = {
   uncertain_create_ids: number[]
   /** work_op_unknown：related_changed 里只有主包的版本号变了（平常的说法）。 */
   related_changed_version_only: boolean
+}
+
+/**
+ * 推广位里停下来等人回来处理的五类（internal/pending 的 Promotions，提交 afc3c5b），按要紧程度的先后：
+ * promotion_confirm 等待二次确认（要紧；valid_until 是确认截止）、promotion_confirm_expired 确认已过期（要紧；这一笔还占着这个
+ * 开发者，取消后才能继续申请）、promotion_unknown 结果不明（要紧）、promotion_retry 可重试（排期时段的申请确定没发出去，时段结束
+ * 之前还能重试）、promotion_to_modify 网易待更正（推广位页面完整读到网易的申请记录时记下的）。
+ * 都要 promotions.view；网易待更正之外的四类另要 promotions.apply。侧栏「推广位」的角标是这五类的 count 之和。
+ */
+export type PromotionKind = 'promotion_confirm' | 'promotion_confirm_expired' | 'promotion_unknown' | 'promotion_retry' | 'promotion_to_modify'
+
+/** 一类：count 件、since 最早那件的时刻、urgent 有要紧的、entries 每一件（有截止的按截止、早的在前）。 */
+export type PromotionTodo = { kind: PromotionKind; count: number; since: UnixSeconds; urgent: boolean; entries: PromotionEntry[] }
+
+/** 其中的一件。服务端的条目还带着发往网易那几类的字段，这里只列推广位用得到的。 */
+export type PromotionEntry = {
+  /** 本地申请操作的编号；promotion_retry 是没发出去的那一笔；promotion_to_modify 为空串。 */
+  promotion_id: string
+  account_id: number
+  account_label: string
+  /** 平台里对应的组件；网易待更正找不到对应组件时为 null。 */
+  component_id: number | null
+  /** 作品名。 */
+  component_name: string
+  item_id: string
+  platform: Platform | ''
+  /** 展示周（北京周一零时）。 */
+  start_time: UnixSeconds | null
+  /** 进入这个状态的时刻；网易待更正是在网易申请的时刻。 */
+  at: UnixSeconds
+  urgent: boolean
+  /** promotion_unknown：回执和网易记录对不上时是 receipt_conflict。 */
+  code: string
+  /** promotion_confirm：确认截止；promotion_confirm_expired：已经过了的截止；promotion_retry：时段结束。 */
+  valid_until: UnixSeconds | null
+  /** promotion_unknown：从这时起可以核实未受理（回执冲突、有回执时为 null）。 */
+  release_at: UnixSeconds | null
+  /** promotion_to_modify：网易的申请编号；promotion_unknown：回执里的编号（有时）。 */
+  application_id: string
 }

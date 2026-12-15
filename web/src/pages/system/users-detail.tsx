@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/app/confirm-dialog'
 
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
+import { useUserListChanges } from '@/components/motion/list-changes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -71,6 +72,8 @@ function TokensSection({ user, self, canRevoke, now }: { user: AdminUser; self: 
   const [problem, setProblem] = useState<string | null>(null)
   const revoke = useRevokeAdminUserToken(user.id, { onError: (e) => setProblem(errorMessage(e, '吊销失败')) })
   const list = tokens.data ?? []
+  // 吊销的那一个换了位置、高亮一次
+  const changes = useUserListChanges(list.map((t) => t.id))
   return (
     <section aria-label="访问令牌" className="flex flex-col gap-2">
       <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-medium text-ink">
@@ -97,6 +100,7 @@ function TokensSection({ user, self, canRevoke, now }: { user: AdminUser; self: 
             caption={`${user.display_name} 的访问令牌`}
             onRevoke={canRevoke && !self ? setRevoking : undefined}
             revokingId={revoke.isPending ? (revoke.variables ?? null) : null}
+            changes={changes}
           />
         </div>
       )}
@@ -117,6 +121,7 @@ function TokensSection({ user, self, canRevoke, now }: { user: AdminUser; self: 
           const target = revoking
           revoke.mutate(target.id, {
             onSuccess: () => {
+              changes.markChanged(target.id)
               setRevoking(null)
               toast.success(`已吊销「${user.display_name}」的「${target.name}」`)
             },

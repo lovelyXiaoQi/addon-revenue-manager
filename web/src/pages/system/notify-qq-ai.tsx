@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { bumpSampleQqAi, sampleQqAiScenarios, switchSampleQqAi, type QqAiScenario } from '@/api/endpoints/notify-qq-ai'
 import { errorMessage, isApiError } from '@/api/http'
 import { useQqAi, useRefreshQqAi, useSaveQqAi, useTestQqAi } from '@/api/queries/notify-qq-ai'
+import { BlockError } from '@/components/app/block-boundary'
 import { StateLine } from '@/components/app/empty-state'
 import { FormError } from '@/components/app/form-field'
 import { Panel, PanelFooter, PanelHeader } from '@/components/app/panel'
@@ -549,16 +550,7 @@ export function QqAiPanel() {
     body = query.isPending ? (
       <StateLine kind="loading">正在读取模糊指令识别…</StateLine>
     ) : (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => void query.refetch()} loading={query.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        读取模糊指令识别失败{isApiError(query.error) ? `（${query.error.code}）` : ''}
-      </StateLine>
+      <BlockError what="模糊指令识别" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
     )
   } else {
     const block = ai.enabled ? null : enableBlock(ai)

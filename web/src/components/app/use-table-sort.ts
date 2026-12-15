@@ -22,9 +22,14 @@ export type TableSort<K extends string> = {
 
 /**
  * columns：能排的列和第一次点的方向（此刻不显示的列别放进来，地址栏里写着它也按默认）；fallback：页面默认的排序，
- * 默认的先后不是按某一列排的时候为 null。
+ * 默认的先后不是按某一列排的时候为 null。reset：换排序时一并去掉的参数（分页的表的页码：换了排序回到第 1 页）。
  */
-export function useTableSort<K extends string>(param: string, columns: SortColumns<K>, fallback: SortState<NoInfer<K>> | null = null): TableSort<K> {
+export function useTableSort<K extends string>(
+  param: string,
+  columns: SortColumns<K>,
+  fallback: SortState<NoInfer<K>> | null = null,
+  reset: readonly string[] = [],
+): TableSort<K> {
   const [params, setParams] = useSearchParams()
   const sort = parseSort(params.get(param), columns) ?? fallback
   return {
@@ -33,7 +38,14 @@ export function useTableSort<K extends string>(param: string, columns: SortColum
     sorted: (key) => sortedAs(sort, key),
     toggle: (key) => {
       const next = nextSort(sort, key, columns[key] ?? 'desc')
-      setParams((prev) => writeSortParam(prev, param, next, fallback), { replace: true, preventScrollReset: true })
+      setParams(
+        (prev) => {
+          const out = writeSortParam(prev, param, next, fallback)
+          for (const name of reset) out.delete(name)
+          return out
+        },
+        { replace: true, preventScrollReset: true },
+      )
     },
     apply: (rows, value, tie) => (sort ? sortRows(rows, sort, value, tie) : [...rows]),
   }

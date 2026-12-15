@@ -599,7 +599,7 @@ function FoundList({ found }: { found: readonly SendCheckItem[] }) {
         </ul>
       )}
       {g.different.length > 0 && (
-        <details className="group px-2.5">
+        <details className="motion-details group px-2.5">
           <summary className="cursor-pointer py-1 text-xs text-ink3 select-none">{`不是它 ${g.different.length} 件`}</summary>
           <ul aria-label="不是它" className="flex flex-col">
             {g.different.map((item) => (

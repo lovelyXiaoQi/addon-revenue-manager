@@ -83,6 +83,15 @@ const (
 // urlLike 是文字里的网址：带协议的、www. 开头的、"域名/路径"形式的。QQ 群里会把它们变成能点的链接，首版不带链接。
 var urlLike = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*://|www\.)[^\s，。、；！？）)】」』]*|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|cn|net|org|io|top|xyz|me|cc|co|info|site|app|dev)\b(?:/[^\s，。、；！？）)】」』]*)?`)
 
+// QQAccountLabel 用在群内查询。账号名还要能当查询参数，含网址、金额或邮箱时留空，由调用方改用编号。
+func QQAccountLabel(label string) string {
+	s := clean(label, 0)
+	if urlLike.MatchString(s) || qqAmount(s) || scrubExternal(s) != s {
+		return ""
+	}
+	return strings.ReplaceAll(s, "@", "＠")
+}
+
 // qqLine 是 QQ 文本里的一行：clean（一行、去控制和格式字符、尖括号换全角）、网址去掉、金额和邮箱打码、@ 换全角、截短。
 func qqLine(s string, max int) string {
 	// 先去网址再打码：去掉网址后两边的字可能拼成新的金额样式（"1 网址 元"），打码要在最后看一遍。

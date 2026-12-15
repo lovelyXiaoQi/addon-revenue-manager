@@ -30,6 +30,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,19 +54,26 @@ import (
 	"arris/internal/flow"
 	"arris/internal/iam"
 	"arris/internal/ledger"
+	"arris/internal/promotions"
 	"arris/internal/qqcmd"
 	"arris/internal/statements"
 	"arris/internal/submissions"
 	"arris/internal/works"
 )
 
-// maxBodyBytes 是请求体的上限。接口收的都是小 JSON；只有传一片（PUT /api/uploads/{upload_id}）单独放宽（见 bodyLimit）。
+// maxBodyBytes 是普通 JSON 的请求体上限。传一片、推广素材单独限大小。
 const maxBodyBytes = 1 << 20
 
-// bodyLimit 是这个请求的请求体上限：传一片是 chunkBodyLimit，别的都是 maxBodyBytes。
 func bodyLimit(r *http.Request) int64 {
 	if isChunkUpload(r) {
 		return chunkBodyLimit
+	}
+	if r.Method == http.MethodPut {
+		if rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/api/promotions/"); ok {
+			if a, c, ok := strings.Cut(rest, "/materials/"); ok && a != "" && c != "" && !strings.Contains(a+c, "/") {
+				return promotionBodyLimit
+			}
+		}
 	}
 	return maxBodyBytes
 }
@@ -152,6 +160,8 @@ type Deps struct {
 	Statements *statements.Store
 	// Brand 是团队名称和图标（b150）。nil 时用组件服务的库和时钟新建一个（接上审计回调）；给了的要接上审计回调。
 	Brand *brand.Store
+	// Promotions 使用组件库的同一份数据库，授权和版本更新在同一事务内核对。
+	Promotions *promotions.Store
 	// Connection 是连网易的设置（出口、请求间隔）接到运行中的出口和账号管理器上的那一处（正式运行时由 cmd/arris 接上真的出口、
 	// 账号管理器）。nil 时新建一个不配置中转、不连外网的（见 defaultConnection）；给了的要接上审计回调。
 	Connection *accounts.Connection
@@ -204,6 +214,12 @@ type Server struct {
 	results resultCache
 	// connTests 是测连网易的出口的按人限速（见 routes_netease_conn.go）。
 	connTests *keyLimiter[int64]
+	// 推广位一次要翻两端的多页申请记录，同一网易账号的查询共用限额。
+	promotionReads  *keyLimiter[promotionRevision]
+	promotionChecks *keyLimiter[int64]
+	promotionSender *promotions.Sender
+	promotionCache  recentPromotions
+	promotionOrder  promotionReadOrder
 	// clientDownloads 是下载命令行工具的按人限速（见 routes_client.go）。
 	clientDownloads *keyLimiter[int64]
 	// proxyWarn 控制"受信代理没带来访地址"的告警频率（见 identifyClient）。
@@ -254,6 +270,12 @@ func New(d Deps) (*Server, error) {
 	if d.Brand == nil {
 		d.Brand = &brand.Store{DB: d.Catalog.DB, Now: d.Catalog.Now, Audit: AuditHook(d.Catalog.Now)}
 	}
+	if d.Promotions == nil {
+		d.Promotions = &promotions.Store{DB: d.Catalog.DB, Now: d.Catalog.Now, Audit: AuditHook(d.Catalog.Now)}
+	}
+	if d.Promotions.DB != d.Catalog.DB || d.Promotions.Now == nil || d.Promotions.Audit == nil {
+		return nil, errors.New("api: 推广素材（Deps.Promotions）缺少组件库、时钟或审计回调")
+	}
 	if d.Brand.Audit == nil || d.Brand.DB == nil {
 		return nil, errors.New("api: 团队名称和图标（Deps.Brand）缺少库或审计回调")
 	}
@@ -276,12 +298,14 @@ func New(d Deps) (*Server, error) {
 	}
 	s := &Server{deps: d, log: log, apiMux: http.NewServeMux(), public: map[string]bool{}, optional: map[string]bool{},
 		syncWait: d.SyncWait, writes: newWriteLimiter(d.IAM.Now, d.WriteBurst, d.WriteRefill, d.AccountWriteBurst, d.AccountWriteRefill),
-		reads:       newReadLimiter(d.IAM.Now),
-		connTests:   newKeyLimiter[int64](d.IAM.Now, bucketSpec{burst: egressTestBurst, refill: egressTestRefill}, tokenLimiterKeys),
-		tokenRoutes: map[string]string{},
-		tokenReads:  newKeyLimiter[int64](d.IAM.Now, bucketSpec{burst: tokenReadBurst, refill: tokenReadRefill}, tokenLimiterKeys),
-		tokenFails:  newKeyLimiter[string](d.IAM.Now, bucketSpec{burst: tokenFailBurst, refill: tokenFailRefill}, tokenLimiterKeys),
-		proxyWarn:   &proxyWarning{}, chunkIdle: submissions.ChunkIdle, downloadIdle: submissions.DownloadIdle}
+		reads:           newReadLimiter(d.IAM.Now),
+		connTests:       newKeyLimiter[int64](d.IAM.Now, bucketSpec{burst: egressTestBurst, refill: egressTestRefill}, tokenLimiterKeys),
+		promotionReads:  newKeyLimiter[promotionRevision](d.IAM.Now, bucketSpec{burst: 2, refill: 1.0 / 30}, tokenLimiterKeys),
+		promotionChecks: newKeyLimiter[int64](d.IAM.Now, bucketSpec{burst: 3, refill: 1.0 / 15}, tokenLimiterKeys),
+		tokenRoutes:     map[string]string{},
+		tokenReads:      newKeyLimiter[int64](d.IAM.Now, bucketSpec{burst: tokenReadBurst, refill: tokenReadRefill}, tokenLimiterKeys),
+		tokenFails:      newKeyLimiter[string](d.IAM.Now, bucketSpec{burst: tokenFailBurst, refill: tokenFailRefill}, tokenLimiterKeys),
+		proxyWarn:       &proxyWarning{}, chunkIdle: submissions.ChunkIdle, downloadIdle: submissions.DownloadIdle}
 	s.clientDownloads = newKeyLimiter[int64](d.IAM.Now, bucketSpec{burst: clientDownloadBurst, refill: clientDownloadRefill}, tokenLimiterKeys)
 	s.jobs = newJobs(log, s.now)
 	if s.syncWait <= 0 {
@@ -303,6 +327,11 @@ func New(d Deps) (*Server, error) {
 		}
 		fe.Live = d.FrontendLive
 		s.frontend = fe
+	}
+	s.promotionSender = promotions.NewSender(d.Promotions, log)
+	if err := s.promotionSender.Recover(context.Background()); err != nil {
+		s.promotionSender.Close()
+		return nil, fmt.Errorf("恢复单件推广位进度: %w", err)
 	}
 	s.handler = s.chain(http.HandlerFunc(s.route))
 	return s, nil
@@ -333,6 +362,7 @@ func (s *Server) registerRoutes(api huma.API) {
 	s.routesSubmissions(api)
 	s.routesWorks(api)
 	s.routesReviews(api)
+	s.routesPromotions(api)
 	s.routesTokens(api)
 	s.routesClient(api)
 	s.routesBrand(api)
@@ -348,9 +378,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-// Close 取消还在跑的拉取任务（立即拉取、刷新作品列表）并等它们结束（被取消的也会写完审计）。之后再发起拉取
-// 回答 503。服务退出时在关数据库之前调用；可以重复调用。
-func (s *Server) Close() { s.jobs.close() }
+// Close 停下单件推广位操作和拉取任务，等待保存进度与审计。之后发起任务回答 503。
+// 服务退出时在关数据库之前调用，可以重复调用。
+func (s *Server) Close() {
+	s.promotionSender.Close()
+	s.jobs.close()
+}
 
 // chain 套上中间件。请求从外到内依次经过：请求日志 → 安全响应头 → panic 恢复 → 请求体上限 →
 // 来访 IP → 来源检查（写请求）→ 登录检查（/api 下；带个人访问令牌的认令牌、按白名单放行，见 tokens.go）→ 请求限速（写请求

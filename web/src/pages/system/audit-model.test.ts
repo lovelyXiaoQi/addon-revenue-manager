@@ -16,8 +16,12 @@ import {
   actionLabel,
   actionTone,
   actorOf,
+  AUDIT_DEFAULT_SORT,
+  auditGroupsByDay,
   auditHref,
   auditQueryOf,
+  auditServerOrdered,
+  auditSortValue,
   describeDetail,
   detailSummary,
   filterSummary,
@@ -56,6 +60,25 @@ const values = (action: string, detail: string) => describeDetail(item({ action,
 const priceJson = (price: number, rank: number) => `{"price_type":"diamond","price":${price},"price_rank":${rank}}`
 
 describe('动作', () => {
+  test('推广申请区分发起、继续确认和已核实的受理回执', () => {
+    assert.equal(actionLabel('promotions.application_confirmed'), '确认继续申请推广位')
+    assert.equal(actionLabel('promotions.application_matched'), '人工核实推广位受理编号')
+    assert.equal(targetText(item({ action: 'promotions.application_started', target: 'abc' })), '推广位申请 #abc')
+    assert.deepEqual(values('promotions.application_progress', '{"item_id":"4600000000000000001","application_id":"req1","state":"done","attempt":2}'),
+      ['进度=已受理', '作品 ID=4600000000000000001', '网易申请号=req1', '提交次数=2 次'])
+  })
+
+  test('推广素材的对象是组件，预演规则的对象是网易账号', () => {
+    const mat = 'promotions.material_saved'
+    const rule = 'promotions.rule_saved'
+    assert.equal(targetText(item({ action: mat, target: '81' })), '组件 #81')
+    assert.equal(targetText(item({ action: rule, target: '91' })), '网易账号 #91')
+    assert.deepEqual(values(mat, '{"mode":"rotate","has_image":true,"account_id":91,"weeks":2,"version":3}'),
+      ['网易账号=#91', '版本=3', '参与方式=轮换', '有宣传图=是', '指定周文案=2 份'])
+    assert.deepEqual(values(rule, '{"version":1,"weekly_cap":3,"lead_weeks":2,"weekday":7,"run_time":"10:15"}'),
+      ['每周上限=3 件', '提前=2 周', '模拟执行日=周日', '北京时间=10:15', '版本=1'])
+  })
+
   test('中文说明；不认识的原样给出', () => {
     assert.equal(actionLabel('admin.user_updated'), '修改账号')
     assert.equal(actionLabel('netease.keepalive_failed'), '网易账号保活检查失败')
@@ -512,5 +535,31 @@ describe('访问令牌', () => {
       '范围=准备和提交上传、查询流水',
     ])
     assert.deepEqual(values('admin.sessions_revoked', JSON.stringify({ count: 3, tokens: 2 })), ['退出的登录=3 处', '一并吊销的访问令牌=2 个'])
+  })
+})
+
+describe('审计：排序', () => {
+  test('时间倒序照常一页页加载；别的先后要先取回全部', () => {
+    assert.equal(auditServerOrdered(null), true)
+    assert.equal(auditServerOrdered(AUDIT_DEFAULT_SORT), true)
+    assert.equal(auditServerOrdered({ key: 'time', dir: 'asc' }), false)
+    assert.equal(auditServerOrdered({ key: 'actor', dir: 'asc' }), false)
+    assert.equal(auditServerOrdered({ key: 'action', dir: 'desc' }), false)
+  })
+
+  test('按时间排的（不论升降）按天分组；按操作人、动作排的不分组', () => {
+    assert.equal(auditGroupsByDay(null), true)
+    assert.equal(auditGroupsByDay({ key: 'time' }), true)
+    assert.equal(auditGroupsByDay({ key: 'actor' }), false)
+    assert.equal(auditGroupsByDay({ key: 'action' }), false)
+  })
+
+  test('操作人：账号写用户名，不是账号本人做的写表格里那个标签；动作：中文说法；时间：记录时刻', () => {
+    const mine = item({ id: 7, username: 'admin', action: 'auth.login', created_at: 1_765_000_000 })
+    assert.equal(auditSortValue(mine, 'actor'), 'admin')
+    assert.equal(auditSortValue(mine, 'action'), actionLabel('auth.login'))
+    assert.equal(auditSortValue(mine, 'time'), 1_765_000_000)
+    const system = item({ user_id: null, username: 'system', action: 'sync.run_finished' })
+    assert.equal(auditSortValue(system, 'actor'), ACTOR_BADGE.system)
   })
 })

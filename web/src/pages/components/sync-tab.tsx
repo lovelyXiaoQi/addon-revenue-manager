@@ -12,6 +12,7 @@ import { useSetSkipSync, useUpdateComponent } from '@/api/queries/components'
 import { syncSettingsQuery } from '@/api/queries/sync'
 import { useAccess } from '@/app/access'
 import { copyText } from '@/components/app/clipboard'
+import { MobileList } from '@/components/app/mobile-list'
 import { Panel, PanelBody, PanelHeader } from '@/components/app/panel'
 import { Stamp } from '@/components/app/stamp'
 import { StatusTag } from '@/components/app/status-tag'
@@ -183,8 +184,8 @@ function SkipToggle({ component, platform }: { component: Component; platform: C
 
 /**
  * 各平台的拉取：每个平台一行——作品 ID（这个平台自己的，可复制）、上架状态、拉不拉流水、上次拉取（失败带对方的原话）、
- * 下次拉取、已拉全到、起拉日（上架下限：这一天之前不要求拉全）、售价、上架时间（网易的原文，只作显示）。窄屏在面板里横着滚，
- * 平台一列固定。已经从网易作品列表消失的平台（定时拉取不再拉它）有「补拉…」，要 sync.manage。
+ * 下次拉取、已拉全到、起拉日（上架下限：这一天之前不要求拉全）、售价、上架时间（网易的原文，只作显示）。手机宽度下每个平台
+ * 一张卡片（状态、上次和下次拉取，点开看其余的）；表格放不下时在面板里横着滚，平台一列固定。已经从网易作品列表消失的平台（定时拉取不再拉它）有「补拉…」，要 sync.manage。
  */
 function PlatformTable({ component, settings, account }: { component: Component; settings: FlowSettings; account: NeteaseAccount | undefined }) {
   const can = useAccess()
@@ -192,97 +193,150 @@ function PlatformTable({ component, settings, account }: { component: Component;
   const multi = component.platforms.length > 1
   const vanished = useVanishedSync()
   const [pulling, setPulling] = useState<VanishedTarget | null>(null)
+  const pullVanished = (p: ComponentPlatform) =>
+    p.missing_since !== null &&
+    setPulling({ componentId: component.id, name: componentName(component), platform: p.platform, ...defaultVanishedRange(p.missing_since) })
+  const canPull = (p: ComponentPlatform) => p.missing_since !== null && !p.skip_sync && can('runSync')
+  const coverageCell = (p: ComponentPlatform) => {
+    const coverage = syncCoverageText(p.sync, now)
+    if (p.skip_sync) return '—'
+    if (!p.sync || p.sync.recent_disputed_days === 0) return coverage.text
+    return (
+      <span className="inline-flex flex-wrap items-baseline gap-x-2">
+        <span>{coverage.text}</span>
+        <DisputedDays componentId={component.id} platform={p.platform} days={p.sync.recent_disputed_days} />
+      </span>
+    )
+  }
   return (
     <>
-      <Table density="compact" stickyFirst>
-        <TableCaption>各平台的拉取</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead>平台</TableHead>
-            <TableHead>作品 ID</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead>拉取</TableHead>
-            <TableHead>上次拉取</TableHead>
-            <TableHead>代号</TableHead>
-            <TableHead>下次拉取</TableHead>
-            <TableHead>已拉全到</TableHead>
-            <TableHead>起拉日</TableHead>
-            <TableHead numeric>售价（钻石）</TableHead>
-            <TableHead>上架时间</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {component.platforms.map((p) => {
-            const status = platformStatus(p)
-            const last = lastSyncText(p.sync)
-            const coverage = syncCoverageText(p.sync, now)
-            return (
-              <TableRow key={p.platform} detail={last.error !== '' || p.missing_since !== null}>
-                <TableRowHeader>
-                  <span className="flex items-center gap-1.5">
-                    <Badge>{platformLabel(p.platform)}</Badge>
-                    <span className="hidden sm:inline">{platformName(p.platform)}</span>
-                  </span>
-                </TableRowHeader>
-                <TableCell>
+      <div className="max-sm:hidden">
+        <Table density="compact" stickyFirst>
+          <TableCaption>各平台的拉取</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>平台</TableHead>
+              <TableHead>作品 ID</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead>拉取</TableHead>
+              <TableHead>上次拉取</TableHead>
+              <TableHead>代号</TableHead>
+              <TableHead>下次拉取</TableHead>
+              <TableHead>已拉全到</TableHead>
+              <TableHead>起拉日</TableHead>
+              <TableHead numeric>售价（钻石）</TableHead>
+              <TableHead>上架时间</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {component.platforms.map((p) => {
+              const status = platformStatus(p)
+              const last = lastSyncText(p.sync)
+              const coverage = syncCoverageText(p.sync, now)
+              return (
+                <TableRow key={p.platform} detail={last.error !== '' || p.missing_since !== null}>
+                  <TableRowHeader>
+                    <span className="flex items-center gap-1.5">
+                      <Badge>{platformLabel(p.platform)}</Badge>
+                      <span className="hidden sm:inline">{platformName(p.platform)}</span>
+                    </span>
+                  </TableRowHeader>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="tabular-nums select-all">{p.item_id}</span>
+                      <CopyIdButton itemId={p.item_id} label={`${platformName(p.platform)}的作品 ID`} />
+                      {multi && p.item_id === component.item_id && <Badge>主 ID</Badge>}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <StatusTag tone={status.tone}>{status.label}</StatusTag>
+                    {p.missing_since !== null && (
+                      <span className="block text-xs text-ink3 tabular-nums">
+                        <Stamp at={p.missing_since} now={now} /> 起
+                      </span>
+                    )}
+                    {canPull(p) && (
+                      <Button size="xs" className="mt-1" onClick={() => pullVanished(p)}>
+                        补拉…
+                      </Button>
+                    )}
+                  </TableCell>
+                  <TableCell>{can('manageItems') ? <SkipToggle component={component} platform={p} /> : <span className="text-ink2">{p.skip_sync ? '跳过' : '拉取'}</span>}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {p.skip_sync ? (
+                      <span className="text-ink3">—</span>
+                    ) : (
+                      <>
+                        <span className={cn(last.tone === 'bad' && 'text-bad')}>{last.text}</span>
+                        {/* 拉取的原话可能带着「；接着拉到今天：原因」，整句换行显示，不截断 */}
+                        {last.error && <span className="block w-64 text-xs break-words whitespace-normal text-bad">{last.error}</span>}
+                      </>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-ink3">{p.sync?.last_error_code || '—'}</TableCell>
+                  <TableCell className="text-ink2 tabular-nums">{p.skip_sync ? '—' : nextSyncText(p, settings, now, account)}</TableCell>
+                  <TableCell className={cn('tabular-nums', coverage.tone === 'warn' ? 'text-warn' : 'text-ink2')}>{coverageCell(p)}</TableCell>
+                  <TableCell className="text-ink2 tabular-nums">{p.listed_from || '—'}</TableCell>
+                  <TableCell numeric>{p.price_type === 'free' ? <StatusTag status="free" /> : formatDiamonds(p.price)}</TableCell>
+                  <TableCell className="text-ink2 tabular-nums">{p.online_time || '—'}</TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <MobileList
+        label="各平台的拉取"
+        items={component.platforms.map((p) => {
+          const status = platformStatus(p)
+          const last = lastSyncText(p.sync)
+          return {
+            key: p.platform,
+            title: (
+              <span className="inline-flex items-center gap-1.5">
+                <Badge>{platformLabel(p.platform)}</Badge>
+                {platformName(p.platform)}
+              </span>
+            ),
+            value: <StatusTag tone={status.tone}>{status.label}</StatusTag>,
+            meta: p.skip_sync ? (
+              <span>跳过</span>
+            ) : (
+              <>
+                <span className={cn('tabular-nums', last.tone === 'bad' && 'text-bad')}>{`上次 ${last.text}`}</span>
+                <span className="tabular-nums">{`下次 ${nextSyncText(p, settings, now, account)}`}</span>
+              </>
+            ),
+            details: [
+              {
+                label: '作品 ID',
+                value: (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="tabular-nums select-all">{p.item_id}</span>
                     <CopyIdButton itemId={p.item_id} label={`${platformName(p.platform)}的作品 ID`} />
                     {multi && p.item_id === component.item_id && <Badge>主 ID</Badge>}
                   </span>
-                </TableCell>
-                <TableCell>
-                  <StatusTag tone={status.tone}>{status.label}</StatusTag>
-                  {p.missing_since !== null && (
-                    <span className="block text-xs text-ink3 tabular-nums">
-                      <Stamp at={p.missing_since} now={now} /> 起
-                    </span>
-                  )}
-                  {p.missing_since !== null && !p.skip_sync && can('runSync') && (
-                    <Button
-                      size="xs"
-                      className="mt-1"
-                      onClick={() =>
-                        p.missing_since !== null &&
-                        setPulling({ componentId: component.id, name: componentName(component), platform: p.platform, ...defaultVanishedRange(p.missing_since) })
-                      }
-                    >
-                      补拉…
-                    </Button>
-                  )}
-                </TableCell>
-                <TableCell>{can('manageItems') ? <SkipToggle component={component} platform={p} /> : <span className="text-ink2">{p.skip_sync ? '跳过' : '拉取'}</span>}</TableCell>
-                <TableCell className="tabular-nums">
-                  {p.skip_sync ? (
-                    <span className="text-ink3">—</span>
-                  ) : (
-                    <>
-                      <span className={cn(last.tone === 'bad' && 'text-bad')}>{last.text}</span>
-                      {/* 拉取的原话可能带着「；接着拉到今天：原因」，整句换行显示，不截断 */}
-                      {last.error && <span className="block w-64 text-xs break-words whitespace-normal text-bad">{last.error}</span>}
-                    </>
-                  )}
-                </TableCell>
-                <TableCell className="font-mono text-xs text-ink3">{p.sync?.last_error_code || '—'}</TableCell>
-                <TableCell className="text-ink2 tabular-nums">{p.skip_sync ? '—' : nextSyncText(p, settings, now, account)}</TableCell>
-                <TableCell className={cn('tabular-nums', coverage.tone === 'warn' ? 'text-warn' : 'text-ink2')}>
-                  {p.skip_sync || !p.sync || p.sync.recent_disputed_days === 0 ? (
-                    p.skip_sync ? '—' : coverage.text
-                  ) : (
-                    <span className="inline-flex flex-wrap items-baseline gap-x-2">
-                      <span>{coverage.text}</span>
-                      <DisputedDays componentId={component.id} platform={p.platform} days={p.sync.recent_disputed_days} />
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="text-ink2 tabular-nums">{p.listed_from || '—'}</TableCell>
-                <TableCell numeric>{p.price_type === 'free' ? <StatusTag status="free" /> : formatDiamonds(p.price)}</TableCell>
-                <TableCell className="text-ink2 tabular-nums">{p.online_time || '—'}</TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+                ),
+              },
+              {
+                label: '拉取',
+                value: can('manageItems') ? <SkipToggle component={component} platform={p} /> : p.skip_sync ? '跳过' : '拉取',
+              },
+              ...(last.error ? [{ label: '原因', value: <span className="text-bad">{last.error}</span> }] : []),
+              { label: '代号', value: <span className="font-mono text-xs">{p.sync?.last_error_code || '—'}</span> },
+              { label: '已拉全到', value: coverageCell(p) },
+              { label: '起拉日', value: p.listed_from || '—' },
+              { label: '售价（钻石）', value: p.price_type === 'free' ? <StatusTag status="free" /> : formatDiamonds(p.price) },
+              { label: '上架时间', value: p.online_time || '—' },
+            ],
+            actions: canPull(p) ? (
+              <Button size="sm" onClick={() => pullVanished(p)}>
+                补拉…
+              </Button>
+            ) : undefined,
+          }
+        })}
+      />
       <SyncVanishedDialog target={pulling} sync={vanished} onClose={() => setPulling(null)} />
     </>
   )

@@ -25,10 +25,13 @@ env:
   # 只用 setup-go 按 go.mod 装的那一版，不让 go 命令自己换工具链
   GOTOOLCHAIN: local
 
+# 轻量模式：仓库变量 CI_PROFILE 是 light（不分大小写）时，推标签不出包：守门、检查跳过，出包、发布跟着跳过（都是 skipped，
+# 不算失败）。没设这个变量时照旧出包、建发布。手动运行（只建草稿）不受它影响：那是有人特意点的。
+
 jobs:
   guard:
     name: 标签在 main 上
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && vars.CI_PROFILE != 'light'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -58,7 +61,8 @@ jobs:
   ci:
     name: 检查
     needs: guard
-    if: github.event_name == 'push'
+    # 调的是同一个仓库里的 ci.yml：那边的 vars 也是这个仓库的变量
+    if: github.event_name == 'push' && vars.CI_PROFILE != 'light'
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
@@ -66,7 +70,7 @@ jobs:
   build:
     name: 出包
     needs: [guard, ci]
-    # 推标签时守门和全部检查（含链路测试）都要通过；手动触发时这两步跳过
+    # 推标签时守门和全部检查（含链路测试）都要通过；手动触发时这两步跳过。轻量模式下推标签：这两步跳过（不是 success），这里也跳过
     if: ${{ !cancelled() && (github.event_name != 'push' || (needs.guard.result == 'success' && needs.ci.result == 'success')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20

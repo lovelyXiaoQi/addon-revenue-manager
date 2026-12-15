@@ -27,6 +27,7 @@ export const access = {
   members: (p) => p.has('members.view'),
   /** 上传（二期的提交与审批）：准备提交、看自己的、看全部、审批，有一个就能进。 */
   uploads: (p) => p.hasAny('uploads.submit', 'uploads.view.own', 'uploads.view.all', 'uploads.review'),
+  promotions: (p) => p.has('promotions.view') || p.scope('promotions.materials') !== 'none',
   accounts: (p) => p.has('settings.netease'),
   sync: (p) => p.has('sync.manage'),
   users: (p) => p.has('admin.users'),
@@ -69,6 +70,8 @@ export const access = {
   reviewUploads: (p) => p.has('uploads.review'),
   /** 作品操作（提审、撤回提审）、发往网易。 */
   operateWorks: (p) => p.has('works.operate'),
+  /** 看推广位的申请记录和单件申请（侧栏「推广位」的角标只给这样的人：推广位的待处理事项要 promotions.view）。 */
+  viewPromotions: (p) => p.has('promotions.view'),
 } satisfies Record<string, (p: Permissions) => boolean>
 
 export type AccessKey = keyof typeof access

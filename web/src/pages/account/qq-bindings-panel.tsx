@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { liveNowSeconds } from '@/api/clock'
 import { errorMessage, isApiError } from '@/api/http'
 import { useCreateQqBindCode, useDeleteQqBinding, useQqBindings } from '@/api/queries/auth'
+import { BlockError } from '@/components/app/block-boundary'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { StateLine } from '@/components/app/empty-state'
 import { FormError } from '@/components/app/form-field'
@@ -120,18 +121,8 @@ export function QqBindingsPanel() {
   if (bindings.isPending) {
     body = <StateLine kind="loading">正在读取 QQ 绑定…</StateLine>
   } else if (bindings.isError && list.length === 0) {
-    const code = isApiError(bindings.error) ? bindings.error.code : ''
     body = (
-      <StateLine
-        kind="error"
-        action={
-          <Button size="sm" onClick={() => bindings.refetch()} loading={bindings.isFetching}>
-            重试
-          </Button>
-        }
-      >
-        读取 QQ 绑定失败{code ? `（${code}）` : ''}
-      </StateLine>
+      <BlockError what="QQ 绑定" error={bindings.error} onRetry={() => void bindings.refetch()} retrying={bindings.isFetching} />
     )
   } else if (list.length === 0) {
     body = active ? null : <StateLine>没有 QQ 绑定</StateLine>

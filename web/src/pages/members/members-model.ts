@@ -174,6 +174,13 @@ export function sortMemberShares<T extends Pick<MemberComponentShare, 'component
 export type MemberSortKey = 'name' | 'status' | 'cycle' | 'balance' | 'shared' | 'accounts'
 
 /** 成员表能排的列：结余、有份的组件、平台账号只在显示时才有（balance、shared、accounts）。打款周期第一次点短的在前。 */
+/** 手机上成员卡片的第二行（状态之后）：打款周期（「每 30 天打款」「不提醒打款」）、有份的组件数（取到了才写）。 */
+export function memberCardMeta(cycleDays: number | null, shared: number | null): string[] {
+  const out = [cycleDays === null ? '不提醒打款' : `每 ${cycleDays} 天打款`]
+  if (shared !== null) out.push(`${shared} 个组件`)
+  return out
+}
+
 export function memberColumns(opts: { balance: boolean; shared: boolean; accounts: boolean }) {
   return {
     name: 'asc',

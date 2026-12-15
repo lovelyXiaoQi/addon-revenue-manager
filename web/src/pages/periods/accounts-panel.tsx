@@ -18,6 +18,7 @@ import { StatusTag } from '@/components/app/status-tag'
 import { useTableSort, type TableSort } from '@/components/app/use-table-sort'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { CollapseRow } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -859,7 +860,7 @@ function AccountsTable(view: ViewProps) {
                         aria-label={`${label} 各项扣除`}
                         onClick={() => toggle(key)}
                       >
-                        <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', expanded && 'rotate-90')} />
+                        <ChevronRight aria-hidden className={cn('size-3.5 transition-transform duration-(--dur-fast)', expanded && 'rotate-90')} />
                       </Button>
                     ) : (
                       deductionColumns && <span aria-hidden className="-ml-1.5 size-6" />
@@ -902,13 +903,9 @@ function AccountsTable(view: ViewProps) {
                   <RowTags stack row={row} state={state} drift={<SharesDriftTag row={row} names={view.names} onCalculate={view.onCalculate} />} />
                 </TableCell>
               </TableRow>
-              {expanded && (
-                <TableRow className="bg-bg hover:bg-bg">
-                  <TableCell colSpan={columns} className="py-2 pl-10 whitespace-normal">
-                    <DeductionLines row={row} />
-                  </TableCell>
-                </TableRow>
-              )}
+              <CollapseRow open={expanded} colSpan={columns} bodyClassName="bg-bg py-2 pr-(--panel-x) pl-10 whitespace-normal">
+                <DeductionLines row={row} />
+              </CollapseRow>
             </Fragment>
           )
         })}

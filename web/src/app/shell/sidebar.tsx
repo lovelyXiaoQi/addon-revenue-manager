@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { useId } from 'react'
 import { Link, useLocation } from 'react-router'
 
+import { liveNowSeconds } from '@/api/clock'
 import { todosQuery } from '@/api/queries/overview'
 import { neteaseAccountsQuery } from '@/api/queries/system'
 import { useAccess } from '@/app/access'
@@ -11,7 +12,7 @@ import { Brand } from '@/app/shell/brand'
 import { UserMenu } from '@/app/shell/user-menu'
 import { IconSearch } from '@/components/app/icons'
 import { StatusTag } from '@/components/app/status-tag'
-import { uploadsUrgent } from '@/components/app/todo-model'
+import { promotionsBadge, uploadsUrgent } from '@/components/app/todo-model'
 
 /**
  * 「网易账号」后面的提醒：几个要处理——启用中、登录已失效或检查出错的（与待处理事项一致：停用的、还没登录过的不催）。
@@ -45,6 +46,24 @@ function UploadsBadge() {
   )
 }
 
+/**
+ * 「推广位」后面的提醒：要回来处理的几件（等待二次确认、确认已过期、结果不明、可重试、网易待更正，件数相加），写成「N 个要处理」
+ * （同「上传」的说法），悬停看各几件；有要紧的、截止快到了的是红的。只给看得到推广位记录的人（promotions.view）取数据，数字来自
+ * 待处理事项，与顶栏的通知同一份缓存。
+ */
+function PromotionsBadge() {
+  const can = useAccess()
+  const view = can('viewPromotions')
+  const { data } = useQuery({ ...todosQuery(), enabled: view })
+  const badge = promotionsBadge(view ? (data ?? []) : [], liveNowSeconds())
+  if (badge.count === 0) return null
+  return (
+    <span className="ml-auto" title={badge.title}>
+      <StatusTag tone={badge.urgent ? 'bad' : 'warn'}>{`${badge.count} 个要处理`}</StatusTag>
+    </span>
+  )
+}
+
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 
 type SidebarProps = {
@@ -71,7 +90,7 @@ export function Sidebar({ onSearch, onNavigate, className }: SidebarProps) {
           onClick={onNavigate}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-ink2 transition-colors duration-150 hover:bg-hover hover:text-ink',
+            'flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-ink2 transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink',
             active && 'bg-brand font-medium text-brandink hover:bg-brand hover:text-brandink',
           )}
         >
@@ -79,6 +98,7 @@ export function Sidebar({ onSearch, onNavigate, className }: SidebarProps) {
           <span className="min-w-0 truncate">{item.label}</span>
           {item.badge === 'accounts' && <AccountsBadge />}
           {item.badge === 'uploads' && <UploadsBadge />}
+          {item.badge === 'promotions' && <PromotionsBadge />}
         </Link>
       </li>
     )
@@ -92,7 +112,7 @@ export function Sidebar({ onSearch, onNavigate, className }: SidebarProps) {
         onClick={onSearch}
         aria-keyshortcuts="Control+K Meta+K"
         title={`搜索（${isMac ? '⌘K' : 'Ctrl+K'}）`}
-        className="flex h-8 w-full items-center gap-1.5 rounded-md border border-line2 bg-surf px-3 text-left text-ink3 transition-colors duration-150 hover:bg-hover"
+        className="flex h-8 w-full items-center gap-1.5 rounded-md border border-line2 bg-surf px-3 text-left text-ink3 transition-colors duration-(--dur-fast) hover:bg-hover"
       >
         <IconSearch />
         <span className="min-w-0 truncate">搜索</span>

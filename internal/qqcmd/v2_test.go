@@ -411,7 +411,7 @@ func TestHelpV2(t *testing.T) {
 	r := &switchedRecognizer{fakeRecognizer: &fakeRecognizer{}}
 	fx.svc.deps.Recognizer = r
 	own, all, none := fx.bound("own"), fx.bound("all"), fx.bound("none")
-	want := "可用指令｜今日流水／本期流水／流水 时间／组件流水 组件 时间／排行 时间 前N" + nl + TextHelpSpans
+	want := "可用指令｜今日流水／本期流水／流水 时间／账号流水 账号名 时间／组件流水 组件 时间／排行 时间 前N" + nl + TextHelpSpans
 	if got := fx.reply(own, "帮助"); got != want {
 		t.Fatalf("识别器不在用：%q", got)
 	}

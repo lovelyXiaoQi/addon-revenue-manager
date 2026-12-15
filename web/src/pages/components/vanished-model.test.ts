@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { startOfDay } from '../../lib/bjtime.ts'
-import { defaultVanishedRange, gapRangeBounds, vanishedRangeProblem } from './vanished-model.ts'
+import { defaultVanishedRange, gapRangeBounds, vanishedRangeProblem, vanishedShortcuts } from './vanished-model.ts'
 
 describe('补拉已消失的平台', () => {
   test('日期段：要填全、从早到晚、最多 120 天（含两端）', () => {
@@ -24,4 +24,12 @@ describe('补拉已消失的平台', () => {
   test('组件详情：默认补拉消失那天和之前的 30 天', () => {
     assert.deepEqual(defaultVanishedRange(startOfDay('2026-12-07') + 13 * 3600), { from: '2026-11-08', to: '2026-12-07' })
   })
+})
+
+test('补拉的快捷项按消失那天往前数', () => {
+  assert.deepEqual(vanishedShortcuts('2026-12-03'), [
+    { key: 'day', label: '消失那天', range: { from: '2026-12-03', to: '2026-12-03' } },
+    { key: '7d', label: '消失前 7 天', range: { from: '2026-11-27', to: '2026-12-03' } },
+    { key: '30d', label: '消失前 30 天', range: { from: '2026-11-04', to: '2026-12-03' } },
+  ])
 })

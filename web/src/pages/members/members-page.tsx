@@ -11,8 +11,10 @@ import { useAccess } from '@/app/access'
 import { TopbarActions } from '@/app/shell/topbar-slots'
 import { CopyCell } from '@/components/app/copy-cell'
 import { StateLine } from '@/components/app/empty-state'
+import { MobileList } from '@/components/app/mobile-list'
 import { Num } from '@/components/app/num'
 import { PageContent } from '@/components/app/page'
+import { RowMenu } from '@/components/app/row-menu'
 import { Panel, PanelHeader } from '@/components/app/panel'
 import { SortBar, SortHead } from '@/components/app/sort-head'
 import { StatusTag } from '@/components/app/status-tag'
@@ -27,7 +29,7 @@ import type { Member, MemberAccount, MemberListItem } from '@/types/members'
 
 import { BlockedDelete, DeleteMemberDialog } from './delete-member-dialog'
 import { MemberDialog } from './member-dialog'
-import { memberColumns, memberComponents, memberSortValue, sortMembers } from './members-model'
+import { memberBlockerLabels, memberCardMeta, memberColumns, memberComponents, memberSortValue, sortMembers } from './members-model'
 import { ToggleMemberDialog } from './toggle-member-dialog'
 
 /** 窄屏（< 640px）上收起的列：打款周期和组件数在成员详情里有，省出位置给结余和操作。 */
@@ -84,129 +86,175 @@ function MemberTable({ members, onEdit, onToggle, onDelete }: MemberTableProps) 
   const sharedOf = (m: Member) =>
     components.data ? memberComponents(components.data, m.id).filter((r) => r.ratio_bps !== null).length : null
   const rows = sort.apply(sortMembers(members), (m, key) => memberSortValue(m, key, { balance: balanceOf(m), shared: sharedOf(m) }), (m) => m.id)
+  const labels = { name: '成员', status: '状态', cycle: '打款周期（天）', balance: '结余（元）', shared: '有份的组件', accounts: '平台账号' }
   return (
     <>
-      <SortBar by={sort} labels={{ name: '成员', status: '状态', cycle: '打款周期（天）', balance: '结余（元）', shared: '有份的组件', accounts: '平台账号' }} />
-      <Table density="compact">
-        <TableCaption>全部成员</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <SortHead by={sort} col="name">
-              成员
-            </SortHead>
-            <SortHead by={sort} col="status">
-              状态
-            </SortHead>
-            <SortHead by={sort} col="cycle" numeric className={WIDE}>
-              打款周期（天）
-            </SortHead>
-            {can('balanceAll') && (
-              <SortHead by={sort} col="balance" numeric>
-                结余（元）
+      <div className="max-sm:hidden">
+        <SortBar by={sort} labels={labels} />
+        <Table density="compact">
+          <TableCaption>全部成员</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <SortHead by={sort} col="name">
+                成员
               </SortHead>
-            )}
-            {can('components') && (
-              <SortHead by={sort} col="shared" numeric className={WIDE}>
-                有份的组件
+              <SortHead by={sort} col="status">
+                状态
               </SortHead>
-            )}
-            {bound && (
-              <SortHead by={sort} col="accounts" className={WIDE}>
-                平台账号
+              <SortHead by={sort} col="cycle" numeric className={WIDE}>
+                打款周期（天）
               </SortHead>
-            )}
-            {manage && (
-              <TableHead className="text-right">
-                <span className="sr-only">操作</span>
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((m) => {
-            const balance = balanceOf(m)
-            const shared = sharedOf(m)
-            return (
-              <TableRow key={m.id} className={cn(ROW_LINK_ROW, !m.is_active && 'text-ink2')} onClick={openRowLink}>
-                <TableRowHeader className={m.is_active ? undefined : 'font-normal text-ink2'}>
-                  <Link to={`/members/${m.id}`} data-row-link className={ROW_LINK} draggable={false}>
-                    {m.name}
-                  </Link>
-                </TableRowHeader>
-                <TableCell>
-                  <StatusTag status={m.is_active ? 'enabled' : 'disabled'} />
-                </TableCell>
-                <TableCell numeric className={`text-ink2 ${WIDE}`}>
-                  {m.payout_cycle_days === null ? <Muted>不提醒</Muted> : m.payout_cycle_days}
-                </TableCell>
-                {can('balanceAll') && (
-                  <TableCell numeric>
-                    {balance !== null ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        {balance < 0 && <Badge tone="bad">已超付</Badge>}
-                        <CopyCell value={fenToYuanInput(balance)} label="结余" numeric>
-                          <Num value={balance} kind="fen" negative="bad" className={balance === 0 ? 'text-ink3' : undefined} />
-                        </CopyCell>
-                      </span>
-                    ) : balances.isPending ? (
-                      <Skeleton className="ml-auto h-4 w-20" />
-                    ) : (
-                      <Muted />
-                    )}
+              {can('balanceAll') && (
+                <SortHead by={sort} col="balance" numeric>
+                  结余（元）
+                </SortHead>
+              )}
+              {can('components') && (
+                <SortHead by={sort} col="shared" numeric className={WIDE}>
+                  有份的组件
+                </SortHead>
+              )}
+              {bound && (
+                <SortHead by={sort} col="accounts" className={WIDE}>
+                  平台账号
+                </SortHead>
+              )}
+              {manage && (
+                <TableHead className="text-right">
+                  <span className="sr-only">操作</span>
+                </TableHead>
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((m) => {
+              const balance = balanceOf(m)
+              const shared = sharedOf(m)
+              return (
+                <TableRow key={m.id} className={cn(ROW_LINK_ROW, !m.is_active && 'text-ink2')} onClick={openRowLink}>
+                  <TableRowHeader className={m.is_active ? undefined : 'font-normal text-ink2'}>
+                    <Link to={`/members/${m.id}`} data-row-link className={ROW_LINK} draggable={false}>
+                      {m.name}
+                    </Link>
+                  </TableRowHeader>
+                  <TableCell>
+                    <StatusTag status={m.is_active ? 'enabled' : 'disabled'} />
                   </TableCell>
-                )}
-                {can('components') && (
-                  <TableCell numeric className={WIDE}>
-                    {shared === null ? <Skeleton className="ml-auto h-4 w-8" /> : shared === 0 ? <Muted>0</Muted> : shared}
+                  <TableCell numeric className={`text-ink2 ${WIDE}`}>
+                    {m.payout_cycle_days === null ? <Muted>不提醒</Muted> : m.payout_cycle_days}
                   </TableCell>
-                )}
-                {bound && (
-                  <TableCell className={WIDE}>
-                    <BoundAccounts accounts={m.accounts ?? []} />
-                  </TableCell>
-                )}
-                {manage && (
-                  <TableCell className="text-right">
-                    <span className="inline-flex items-center gap-1">
-                      {onEdit && (
-                        <Button size="xs" variant="ghost" aria-label={`编辑${m.name}`} className={ROW_LINK_ABOVE} onClick={() => onEdit(m)}>
-                          编辑
-                        </Button>
+                  {can('balanceAll') && (
+                    <TableCell numeric>
+                      {balance !== null ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          {balance < 0 && <Badge tone="bad">已超付</Badge>}
+                          <CopyCell value={fenToYuanInput(balance)} label="结余" numeric>
+                            <Num value={balance} kind="fen" negative="bad" className={balance === 0 ? 'text-ink3' : undefined} />
+                          </CopyCell>
+                        </span>
+                      ) : balances.isPending ? (
+                        <Skeleton className="ml-auto h-4 w-20" />
+                      ) : (
+                        <Muted />
                       )}
-                      {onToggle && (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className={cn(ROW_LINK_ABOVE, m.is_active && 'hover:bg-badbg hover:text-bad')}
-                          aria-label={m.is_active ? `停用${m.name}` : `启用${m.name}`}
-                          onClick={() => onToggle(m)}
-                        >
-                          {m.is_active ? '停用' : '启用'}
-                        </Button>
-                      )}
-                      {onDelete &&
-                        m.can_delete !== undefined &&
-                        (m.can_delete ? (
+                    </TableCell>
+                  )}
+                  {can('components') && (
+                    <TableCell numeric className={WIDE}>
+                      {shared === null ? <Skeleton className="ml-auto h-4 w-8" /> : shared === 0 ? <Muted>0</Muted> : shared}
+                    </TableCell>
+                  )}
+                  {bound && (
+                    <TableCell className={WIDE}>
+                      <BoundAccounts accounts={m.accounts ?? []} />
+                    </TableCell>
+                  )}
+                  {manage && (
+                    <TableCell className="text-right">
+                      <span className="inline-flex items-center gap-1">
+                        {onEdit && (
+                          <Button size="xs" variant="ghost" aria-label={`编辑${m.name}`} className={ROW_LINK_ABOVE} onClick={() => onEdit(m)}>
+                            编辑
+                          </Button>
+                        )}
+                        {onToggle && (
                           <Button
                             size="xs"
                             variant="ghost"
-                            className={cn(ROW_LINK_ABOVE, NARROW_HIDDEN, 'hover:bg-badbg hover:text-bad')}
-                            aria-label={`删除${m.name}`}
-                            onClick={() => onDelete(m)}
+                            className={cn(ROW_LINK_ABOVE, m.is_active && 'hover:bg-badbg hover:text-bad')}
+                            aria-label={m.is_active ? `停用${m.name}` : `启用${m.name}`}
+                            onClick={() => onToggle(m)}
                           >
-                            删除
+                            {m.is_active ? '停用' : '启用'}
                           </Button>
-                        ) : (
-                          <BlockedDelete name={m.name} reasons={m.delete_blockers ?? []} className={cn(ROW_LINK_ABOVE, NARROW_HIDDEN)} />
-                        ))}
-                    </span>
-                  </TableCell>
-                )}
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+                        )}
+                        {onDelete &&
+                          m.can_delete !== undefined &&
+                          (m.can_delete ? (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              className={cn(ROW_LINK_ABOVE, NARROW_HIDDEN, 'hover:bg-badbg hover:text-bad')}
+                              aria-label={`删除${m.name}`}
+                              onClick={() => onDelete(m)}
+                            >
+                              删除
+                            </Button>
+                          ) : (
+                            <BlockedDelete name={m.name} reasons={m.delete_blockers ?? []} className={cn(ROW_LINK_ABOVE, NARROW_HIDDEN)} />
+                          ))}
+                      </span>
+                    </TableCell>
+                  )}
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <SortBar mode="always" by={sort} labels={labels} className="sm:hidden" />
+      <MobileList
+        label="全部成员"
+        items={rows.map((m) => {
+          const balance = can('balanceAll') ? balanceOf(m) : null
+          return {
+            key: m.id,
+            title: <span className={m.is_active ? undefined : 'font-normal text-ink2'}>{m.name}</span>,
+            value:
+              balance === null ? undefined : (
+                <span className="inline-flex items-center gap-1.5">
+                  {balance < 0 && <Badge tone="bad">已超付</Badge>}
+                  <Num value={balance} kind="fen" negative="bad" className={balance === 0 ? 'text-ink3' : undefined} />
+                </span>
+              ),
+            meta: (
+              <>
+                <StatusTag status={m.is_active ? 'enabled' : 'disabled'} />
+                {memberCardMeta(m.payout_cycle_days, can('components') ? sharedOf(m) : null).map((s) => (
+                  <span key={s}>{s}</span>
+                ))}
+              </>
+            ),
+            to: `/members/${m.id}`,
+            aside: manage ? (
+              <RowMenu
+                label={`「${m.name}」的更多操作`}
+                items={[
+                  onEdit && { label: '编辑…', onSelect: () => onEdit(m) },
+                  onToggle && { label: m.is_active ? '停用…' : '启用…', onSelect: () => onToggle(m), danger: m.is_active },
+                  onDelete &&
+                    m.can_delete !== undefined && {
+                      label: '删除…',
+                      onSelect: () => onDelete(m),
+                      danger: true,
+                      disabled: m.can_delete ? false : memberBlockerLabels(m.delete_blockers ?? []).join('、') || true,
+                    },
+                ]}
+              />
+            ) : undefined,
+          }
+        })}
+      />
     </>
   )
 }
