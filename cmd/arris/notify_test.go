@@ -286,12 +286,15 @@ func newFakeMailbox(t *testing.T) *fakeMailbox {
 	return f
 }
 
+// deliver 往信箱里放一封未读的信，时间是一分钟前（照网易的写法：微秒、+00:00）。不能写死日期：serve 拿真实的当前时间
+// 判断信太旧（早于 7 天前）就不发，写死的日期过几天就成了"太旧"，测试跟着失败。
 func (f *fakeMailbox) deliver(id, mailType, title string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	raw, _ := json.Marshal(title)
+	at := time.Now().UTC().Add(-time.Minute).Format("2006-01-02T15:04:05.000000-07:00")
 	f.mails = append([]string{`{"_id":"` + id + `","title":` + string(raw) + `,"mail_type":"` + mailType +
-		`","have_read":false,"time":"2026-12-08T02:00:00.123456+00:00"}`}, f.mails...)
+		`","have_read":false,"time":"` + at + `"}`}, f.mails...)
 }
 
 func (f *fakeMailbox) requested() []string {
